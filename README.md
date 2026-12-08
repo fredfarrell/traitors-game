@@ -42,6 +42,12 @@ out of a conversation.
   tomorrow), then the AI traitors meet in a two-round conclave to plan. If
   you are a traitor the conclave transcript appears in your journal; you
   do not take part yet.
+- While the night runs (it takes a minute or so) the screen looks in on
+  the living guests getting ready for bed, one at a time: reading, in the
+  bath, tea by the fire, writing up the day, watching the storm. Guests
+  are picked at random whatever their side, so it gives nothing away.
+  Beside it is a reminder of every mission so far (leader, team, result)
+  and who has left the castle. The vignettes are painted in `src/night.js`.
 - Murder: from the second night on, the traitors kill one loyal guest, who
   is found at dawn (so the table knows the victim was loyal). Each traitor
   names a guest and the most named dies; if you are a traitor you get a
@@ -102,4 +108,5 @@ current cost on Opus 5.5.
     server/ai/               LLM wrapper, prompts, the AI player + notebook
     server/personas/*.md     the seven guests (edit freely)
     src/                     Phaser client: castle, table, UI, title, game over
+    src/night.js             the night reel: bedtime vignettes + mission summary
     data/save.json           the current game (deleted on "new game")

@@ -7,6 +7,7 @@ import { ask } from "../input.js";
 import { paletteKey } from "../art.js";
 import { setSnap, listOf, COLORS, FONT } from "../state.js";
 import { hudText } from "./CastleScene.js";
+import { NightReel } from "../night.js";
 
 const W = 960;
 const CX = 480, CY = 222, RX = 280, RY = 92;
@@ -112,15 +113,33 @@ export default class TableScene extends Phaser.Scene {
         this.noteWarnings();
         continue;
       }
-      this.waiting(snap.view.phase === "night" ? "The castle sleeps. Every guest turns the day over; somewhere, the traitors whisper..." : "The guests confer...");
+      // The long wait of the night (reflections, the conclave, the murder):
+      // look in on the guests instead of staring at the empty table.
+      const night = snap.view.phase === "night" && this.nightShown;
+      this.waiting(night ? "The castle sleeps. Every guest turns the day over; somewhere, the traitors whisper..." : "The guests confer...");
+      if (night) this.startReel();
       try {
         this.snap = await api.advance(this.shownSeq + 1);
         setSnap(this, this.snap);
         this.noteWarnings();
+        this.stopReel();
       } catch (e) {
+        this.stopReel();
         await this.say("", "(" + e.message + ")  Retrying.", 2500);
       }
     }
+  }
+
+  startReel() {
+    if (this.reel) return;
+    this.status.setText("Glenmorrow Castle · night");
+    this.reel = new NightReel(this, this.snap);
+  }
+
+  stopReel() {
+    if (!this.reel) return;
+    this.reel.stop();
+    this.reel = null;
   }
 
   noteWarnings() {
@@ -196,6 +215,7 @@ export default class TableScene extends Phaser.Scene {
     const v = this.snap.view;
     switch (e.type) {
       case "day":
+        this.nightShown = false;
         if (this.snap.me.alive) return "castle";
         this.clearMarkers(); this.clearCards();
         await this.say("", `Day ${e.day}. ${e.alive.length} guests remain. You watch from the gallery.`);
@@ -287,6 +307,7 @@ export default class TableScene extends Phaser.Scene {
         return null;
       }
       case "night":
+        this.nightShown = true;
         this.clearMarkers();
         this.status.setText("The Great Hall · night");
         await this.say("", this.snap.me.role === "traitor"
