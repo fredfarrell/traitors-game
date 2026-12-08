@@ -1,0 +1,619 @@
+// One running game: the rules state, the AI players with their notebooks,
+// the public event log, and what the human is currently being asked.
+//
+// The client drives it with two verbs: advance() runs the game forward
+// until something new is worth showing or the human must act; act() answers
+// the pending request. Private conversations go through talk()/endTalk().
+
+import * as R from "./rules.js";
+import { narrate } from "./narrate.js";
+import { heuristicBot } from "./bots.js";
+import { AiPlayer } from "../ai/player.js";
+import { describeError } from "../ai/llm.js";
+
+export const AI_NAMES = ["Agnes", "Bram", "Cora", "Dougal", "Elspeth", "Fergus", "Greer", "Hamish", "Isla"];
+export const CASTLE = "Glenmorrow Castle";
+// Rooms where guests pair off in the morning (names match src/map.js).
+export const CHAT_ROOMS = ["Library", "Drawing Room", "Long Gallery", "Kitchens", "Chapel", "Armoury", "Guest Wing", "Garden"];
+const MOCK_LINES = ["Did you sleep, $? I did not.", "Not a wink. That vote sat badly with me.", "Keep your eyes on the ones who talk least.", "I will. And you keep yours on the ones who talk most."];
+
+// Rule switches from the environment (.env or the shell), applied to new games:
+//   TRAITORS_MURDERS=0             play without night murders
+//   TRAITORS_MURDER_FIRST_NIGHT=1  murders start on this night (default 2)
+export function envConfig() {
+  const c = {};
+  const m = process.env.TRAITORS_MURDERS;
+  if (m) c.murders = !/^(0|false|off|no)$/i.test(m.trim());
+  const first = Number(process.env.TRAITORS_MURDER_FIRST_NIGHT);
+  if (first >= 1) c.murderFirstNight = Math.round(first);
+  return c;
+}
+
+export class GameSession {
+  static create({ humanName, personas, config = {}, model, rng = Math.random, allAi = false }) {
+    const s = new GameSession();
+    s.castle = CASTLE;
+    s.model = model;
+    s.allAi = allAi; // the "human" seat is played by an AI too (autoplay --ai)
+    let name = (humanName || "").trim().replace(/[^\w' -]/g, "").slice(0, 16) || "Morgan";
+    if (!allAi && AI_NAMES.some((n) => n.toLowerCase() === name.toLowerCase())) name = "Morgan";
+    s.humanId = name;
+    const players = config.players ?? R.DEFAULT_CONFIG.players;
+    const ids = [name, ...AI_NAMES.slice(0, players - 1)];
+    s.state = R.newGame(ids, config, rng);
+    const traitors = R.traitorsOf(s.state).map((p) => p.id);
+    s.ai = {};
+    for (const p of s.state.players) {
+      if (p.id === name) continue;
+      s.ai[p.id] = new AiPlayer({
+        id: p.id, persona: personas[p.id.toLowerCase()] || `# ${p.id}\n\nA guest.`, role: p.role,
+        fellows: p.role === "traitor" ? traitors.filter((t) => t !== p.id) : [],
+      });
+    }
+    s.events = [];
+    s.pending = null;
+    s.partial = {};
+    s.tableTurn = 0;
+    s.usage = { calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    s.warnings = [];
+    s.mornings = {};   // day -> { chats: [{ a, b, place, lines, done }], done }
+    s.conclaves = [];  // { day, members, lines }
+    s.overheard = [];  // lines the human caught: { day, chat, line, place, speaker, to, text }
+    s.humanGrid = {};  // the human's own suspicion scores, kept with the game
+    s.emit({ type: "day", day: 1, alive: ids });
+    s.pending = { type: "morning" };
+    return s;
+  }
+
+  static restore(json, personas) {
+    const s = new GameSession();
+    Object.assign(s, json);
+    s.mornings ||= {}; s.conclaves ||= []; s.overheard ||= []; s.humanGrid ||= {};
+    s.ai = {};
+    for (const [id, a] of Object.entries(json.ai)) {
+      s.ai[id] = new AiPlayer({ ...a, persona: personas[id.toLowerCase()] || `# ${id}\n\nA guest.` });
+    }
+    return s;
+  }
+
+  toJSON() {
+    const { castle, model, humanId, allAi, state, events, pending, partial, tableTurn, usage, warnings, mornings, conclaves, overheard, humanGrid } = this;
+    const ai = {};
+    for (const [id, a] of Object.entries(this.ai)) ai[id] = a.toJSON();
+    return { castle, model, humanId, allAi, state, events, pending, partial, tableTurn, usage, warnings, mornings, conclaves, overheard, humanGrid, ai };
+  }
+
+  // ---- helpers ------------------------------------------------------------
+
+  get view() { return R.publicView(this.state); }
+  get human() { return R.player(this.state, this.humanId); }
+  humanAlive() { return this.human.alive; }
+  aliveIds() { return R.alive(this.state).map((p) => p.id); }
+  // Every living AI, including an AI standing in the human's seat (autoplay --ai).
+  talkers() {
+    const all = [...Object.values(this.ai), ...(this.standIn ? [this.standIn] : [])];
+    return all.filter((a) => R.player(this.state, a.id)?.alive);
+  }
+  aiOf(id) { return this.ai[id] || (this.standIn && this.standIn.id === id ? this.standIn : null); }
+
+  emit(e) { this.events.push({ seq: this.events.length, ...e }); }
+  addUsage(u) {
+    this.usage.calls += 1;
+    for (const k of ["input", "output", "cacheRead", "cacheWrite"]) this.usage[k] += u[k] || 0;
+  }
+  warn(id, kind, e) {
+    const msg = `${id}/${kind}: ${describeError(e)}`;
+    console.warn("[ai fallback]", msg);
+    this.warnings.push({ day: this.state.day, msg });
+    if (this.warnings.length > 50) this.warnings.shift();
+  }
+
+  ctxFor(id, extra = {}) {
+    const p = R.player(this.state, id);
+    const a = this.ai[id];
+    return {
+      view: this.view, me: id, role: p.role, rng: Math.random, options: {},
+      traitors: a ? a.fellows : (p.role === "traitor" ? R.traitorsOf(this.state).map((t) => t.id).filter((t) => t !== id) : []),
+      ...extra,
+    };
+  }
+
+  snapshot() {
+    const me = this.human;
+    return {
+      castle: this.castle,
+      view: this.view,
+      me: {
+        id: me.id, role: me.role, alive: me.alive,
+        fellows: me.role === "traitor" ? R.traitorsOf(this.state).map((t) => t.id).filter((t) => t !== me.id) : [],
+      },
+      pending: this.pending,
+      events: this.events,
+      record: narrate(this.events),
+      usage: this.usage,
+      warnings: this.warnings.slice(-5),
+      morning: this.morningInfo(),
+      whispers: this.overheard,
+      conclaves: me.role === "traitor" ? this.conclaves : [],
+      grid: this.humanGrid,
+    };
+  }
+
+  // ---- the morning's conversations -----------------------------------------
+
+  // Pair the living AIs off at random (avoiding yesterday's pairs when it
+  // can) and give each pair a room. One guest may be left alone.
+  planMorning(day) {
+    const ids = this.talkers().map((a) => a.id);
+    const key = (p) => [...p].sort().join("|");
+    const prev = new Set((this.mornings[day - 1]?.chats || []).map((c) => key([c.a, c.b])));
+    let pairs = [];
+    for (let t = 0; t < 6; t++) {
+      const s = R.shuffle(ids);
+      pairs = [];
+      for (let i = 0; i + 1 < s.length; i += 2) pairs.push([s[i], s[i + 1]]);
+      if (!pairs.some((p) => prev.has(key(p)))) break;
+    }
+    const rooms = R.shuffle(CHAT_ROOMS);
+    return { chats: pairs.map((p, i) => ({ a: p[0], b: p[1], place: rooms[i % rooms.length], lines: [], done: false })), done: false };
+  }
+
+  // Start (or resume) today's conversations in the background. Returns the
+  // task so callers with nobody to wait for can await it.
+  startMorning() {
+    if (this.state.phase !== "morning") return null;
+    const day = this.state.day;
+    const m = (this.mornings[day] ||= this.planMorning(day));
+    if (m.done) return null;
+    if (this.morningTask) return this.morningTask;
+    const todo = m.chats.filter((c) => !c.done);
+    for (const c of todo) c.lines = []; // picked up again after a restart: start those over
+    this.morningTask = Promise.all(todo.map((c) => this.runChat(c))).then(() => {
+      m.done = true;
+      this.morningTask = null;
+      this.dirty = true;
+    });
+    return this.morningTask;
+  }
+
+  async settleMorning() { if (this.morningTask) await this.morningTask; }
+
+  // Four lines: a opens, b answers, a again, b closes. Each guest's second
+  // line also files a note and new suspicions, so no separate reflection.
+  async runChat(chat) {
+    const A = this.aiOf(chat.a), B = this.aiOf(chat.b);
+    const day = this.state.day;
+    const lines = chat.lines;
+    const say = async (me, other, last) => {
+      const prior = lines.slice(0, -1);
+      const incoming = lines.length ? lines[lines.length - 1].text : null;
+      const names = this.aliveIds().filter((id) => id !== me.id);
+      try {
+        const data = await me.speak(other.id, prior, incoming, chat.place, this, { opening: !lines.length, last, names });
+        const text = (data.reply || "").trim();
+        if (text) lines.push({ speaker: me.id, text });
+        if (last) me.absorb(data, day, names);
+        this.dirty = true;
+      } catch (e) {
+        this.warn(me.id, "chat", e);
+        // With no API the bots stand in for everything else; here a stock line
+        // keeps the castle (and its tests) behaving as if the guests had talked.
+        if (process.env.TRAITORS_MOCK) lines.push({ speaker: me.id, text: MOCK_LINES[lines.length % MOCK_LINES.length].replace("$", other.id) });
+      }
+    };
+    if (A && B) {
+      await say(A, B, false);
+      await say(B, A, false);
+      await say(A, B, true);
+      await say(B, A, true);
+      A.remember(B.id, lines, day);
+      B.remember(A.id, lines, day);
+    }
+    chat.done = true;
+    this.dirty = true;
+  }
+
+  morningInfo() {
+    const m = this.mornings[this.state.day];
+    if (!m || this.state.phase !== "morning") return { day: this.state.day, chats: [] };
+    return { day: this.state.day, chats: m.chats.map(({ a, b, place, lines, done }) => ({ a, b, place, lines, done })) };
+  }
+
+  // The human, standing close enough, catches one line of a conversation.
+  overhear(chatIndex, lineIndex) {
+    const day = this.state.day;
+    const c = this.mornings[day]?.chats[chatIndex];
+    const l = c?.lines[lineIndex];
+    if (!l || this.state.phase !== "morning") return false;
+    if (this.overheard.some((o) => o.day === day && o.chat === chatIndex && o.line === lineIndex)) return false;
+    this.overheard.push({ day, chat: chatIndex, line: lineIndex, place: c.place, speaker: l.speaker, to: l.speaker === c.a ? c.b : c.a, text: l.text });
+    this.dirty = true;
+    return true;
+  }
+
+  setGrid(name, score) {
+    if (!R.player(this.state, name) || name === this.humanId) throw new Error("no such guest");
+    this.humanGrid[name] = Math.max(0, Math.min(10, Math.round(Number(score) || 0)));
+  }
+
+  // ---- the night ---------------------------------------------------------------
+
+  // Everyone sleeps on it; the traitors meet. The loyal guests' reflections
+  // run alongside the conclave so the night is no longer than it must be.
+  async nightfall() {
+    const living = this.talkers();
+    const names = (id) => this.aliveIds().filter((x) => x !== id);
+    const traitors = living.filter((a) => a.role === "traitor");
+    const loyal = living.filter((a) => a.role !== "traitor");
+    await Promise.all([
+      Promise.all(loyal.map((a) => a.dream(this, names(a.id)))),
+      (async () => {
+        await Promise.all(traitors.map((a) => a.dream(this, names(a.id))));
+        if (traitors.length >= 2 && !this.conclaves.some((c) => c.day === this.state.day)) await this.conclave(traitors);
+      })(),
+    ]);
+  }
+
+  // Whom the traitors kill tonight. Every living AI traitor names a guest
+  // (after the conclave, so they can keep to what was agreed); a human
+  // traitor adds a vote of their own through the "murder" request.
+  async murderVotes() {
+    const candidates = R.murderCandidates(this.state);
+    const votes = {};
+    if (candidates.length) {
+      const traitors = this.talkers().filter((a) => a.role === "traitor");
+      await Promise.all(traitors.map(async (a) => {
+        votes[a.id] = await a.murderPick(this.ctxFor(a.id, { candidates }), this);
+      }));
+    }
+    return { candidates, votes };
+  }
+
+  // Most votes; a tie between the traitors is settled by lot.
+  murderVictim({ candidates, votes }) {
+    const tally = {};
+    for (const t of Object.values(votes)) if (candidates.includes(t)) tally[t] = (tally[t] || 0) + 1;
+    const top = Math.max(0, ...Object.values(tally));
+    const tied = Object.keys(tally).filter((id) => tally[id] === top);
+    return tied.length ? R.shuffle(tied)[0] : null;
+  }
+
+  async conclave(members) {
+    const day = this.state.day;
+    const lines = [];
+    const ids = members.map((m) => m.id);
+    const murder = R.murderCandidates(this.state);
+    // A human traitor is not at the meeting until M4 gives them the scene
+    // (they still get a vote on the murder, afterwards).
+    const absent = R.traitorsOf(this.state).filter((p) => p.alive && !ids.includes(p.id)).map((p) => p.id);
+    for (let round = 0; round < 2; round++) {
+      for (const m of members) {
+        const fellows = ids.filter((x) => x !== m.id);
+        try {
+          const data = await m.conclaveLine(fellows, absent, lines, this, round === 1, murder);
+          const text = (data.reply || "").trim();
+          if (text) lines.push({ speaker: m.id, text });
+          if (round === 1) m.absorb({ note: data.note }, day, null, "plan");
+        } catch (e) {
+          this.warn(m.id, "conclave", e);
+        }
+      }
+    }
+    for (const m of members) m.notebook.conclave = { day, lines: [...lines] };
+    this.conclaves.push({ day, members: ids, lines });
+  }
+
+  // Order of speech at the table: from the seat of today's mission leader,
+  // round the table, living guests only.
+  tableOrder() {
+    const m = this.state.missions[this.state.missions.length - 1];
+    const start = m ? R.player(this.state, m.leader).seat : this.state.leader;
+    const n = this.state.players.length;
+    return R.alive(this.state)
+      .map((p) => ({ id: p.id, d: (p.seat - start + n) % n }))
+      .sort((a, b) => a.d - b.d)
+      .map((x) => x.id);
+  }
+
+  checkOver() {
+    const s = this.state;
+    if (s.phase !== "over") return false;
+    const roles = {};
+    for (const p of s.players) roles[p.id] = p.role;
+    this.emit({ type: "over", winner: s.winner, roles, score: { ...s.score } });
+    this.pending = null;
+    return true;
+  }
+
+  endMorning() {
+    R.endMorning(this.state);
+    this.emit({ type: "leader", leader: R.leaderOf(this.state).id, size: R.teamSize(this.state) });
+  }
+
+  // ---- driving the game -----------------------------------------------------
+
+  async advance() {
+    while (!this.pending && this.state.phase !== "over") {
+      const before = this.events.length;
+      await this.step();
+      if (this.events.length > before) break;
+    }
+  }
+
+  async step() {
+    const s = this.state;
+    const human = this.humanId;
+    switch (s.phase) {
+      case "morning": {
+        if (this.humanAlive()) { this.startMorning(); this.pending = { type: "morning" }; return; }
+        await this.startMorning(); // nobody to walk the castle: the guests talk, then the bell
+        this.endMorning();
+        return;
+      }
+      case "proposal": {
+        await this.settleMorning(); // the bell may have rung mid-conversation
+        const leader = R.leaderOf(s).id;
+        const size = R.teamSize(s);
+        const candidates = this.aliveIds();
+        if (leader === human) { this.pending = { type: "propose", size, candidates }; return; }
+        const { team, reason } = await this.ai[leader].propose(this.ctxFor(leader, { size, candidates }), this);
+        R.propose(s, team);
+        this.emit({ type: "propose", leader, team, reason });
+        return;
+      }
+      case "teamVote": {
+        const { team, leader } = s.proposal;
+        if (!this.partial.teamVotes) {
+          const votes = {}, remarks = {};
+          await Promise.all(R.alive(s).filter((p) => p.id !== human).map(async (p) => {
+            const r = await this.ai[p.id].voteTeam(this.ctxFor(p.id, { team, leader }), this);
+            votes[p.id] = r.approve; remarks[p.id] = r.remark;
+          }));
+          this.partial.teamVotes = { votes, remarks };
+        }
+        const tv = this.partial.teamVotes;
+        if (this.humanAlive() && !(human in tv.votes)) { this.pending = { type: "teamVote", team, leader }; return; }
+        const order = this.aliveIds();
+        R.voteTeam(s, tv.votes);
+        const approved = s.phase === "mission";
+        const thirdRejection = !approved && s.rejections === 0;
+        this.emit({ type: "teamVote", order, votes: tv.votes, remarks: tv.remarks, approved, thirdRejection, team, leader, score: { ...s.score } });
+        this.partial = {};
+        if (!this.checkOver() && s.phase === "roundTable") { this.tableTurn = 0; this.emit({ type: "roundTable" }); }
+        return;
+      }
+      case "mission": {
+        const m = s.missions[s.missions.length - 1];
+        if (!this.partial.cards) {
+          const cards = {};
+          for (const id of m.team) {
+            if (id === human) continue;
+            cards[id] = await this.ai[id].missionCard(this.ctxFor(id, { team: m.team }), this);
+          }
+          this.partial.cards = cards;
+        }
+        if (m.team.includes(human) && !(human in this.partial.cards)) {
+          this.pending = { type: "missionCard", team: m.team, canSabotage: this.human.role === "traitor" };
+          return;
+        }
+        R.playMission(s, this.partial.cards);
+        this.emit({ type: "mission", team: m.team, result: m.result, sabotages: m.sabotages, score: { ...s.score } });
+        this.partial = {};
+        if (!this.checkOver()) { this.tableTurn = 0; this.emit({ type: "roundTable" }); }
+        return;
+      }
+      case "roundTable": {
+        const order = this.tableOrder();
+        if (this.tableTurn >= order.length) { R.endRoundTable(s); return; }
+        const speaker = order[this.tableTurn];
+        const spoken = order.slice(0, this.tableTurn);
+        if (speaker === human) { this.pending = { type: "statement", spoken }; return; }
+        const candidates = this.aliveIds().filter((id) => id !== speaker);
+        const text = await this.ai[speaker].statement(this.ctxFor(speaker, { candidates, spoken }), this);
+        this.tableTurn += 1;
+        this.emit({ type: "statement", id: speaker, text });
+        return;
+      }
+      case "banishVote":
+      case "revote": {
+        const revote = s.phase === "revote";
+        const tied = revote ? s.revote.candidates : null;
+        const voters = R.alive(s).filter((p) => !revote || !tied.includes(p.id)).map((p) => p.id);
+        const candidatesFor = (id) => (revote ? tied : this.aliveIds().filter((x) => x !== id));
+        if (!this.partial.banish) {
+          const votes = {}, reasons = {};
+          await Promise.all(voters.filter((id) => id !== human).map(async (id) => {
+            const r = await this.ai[id].banishVote(this.ctxFor(id, { candidates: candidatesFor(id), revote }), this);
+            votes[id] = r.target; reasons[id] = r.reason;
+          }));
+          this.partial.banish = { votes, reasons };
+        }
+        const b = this.partial.banish;
+        if (voters.includes(human) && !(human in b.votes)) {
+          this.pending = { type: revote ? "revote" : "banishVote", candidates: candidatesFor(human) };
+          return;
+        }
+        if (revote) {
+          R.revote(s, b.votes, Math.random);
+          const rec = s.banished[s.banished.length - 1];
+          this.emit({ type: "revote", order: voters, votes: b.votes, tally: rec.revote.tally, drawnByLot: rec.revote.drawnByLot });
+          this.emitBanished(rec);
+        } else {
+          R.banish(s, b.votes, Math.random);
+          const rec = s.banished[s.banished.length - 1];
+          this.emit({ type: "banishVote", order: voters, votes: b.votes, reasons: b.reasons, tally: rec.tally });
+          if (s.phase === "revote") this.emit({ type: "tie", candidates: s.revote.candidates });
+          else this.emitBanished(rec);
+        }
+        this.partial = {};
+        return;
+      }
+      case "night": {
+        // First pass: say night has fallen, so the client has something to
+        // show while the guests reflect and the traitors meet.
+        if (!this.partial.night) { this.partial.night = true; this.emit({ type: "night" }); return; }
+        if (!this.partial.murder) {
+          await this.nightfall();
+          this.partial.murder = await this.murderVotes();
+        }
+        const mv = this.partial.murder;
+        if (mv.candidates.length && !this.standIn && this.humanAlive() && this.human.role === "traitor" && !(human in mv.votes)) {
+          this.pending = { type: "murder", candidates: mv.candidates, leans: { ...mv.votes } };
+          return;
+        }
+        const victim = this.murderVictim(mv);
+        if (victim) {
+          R.murder(s, victim);
+          this.emit({ type: "murder", id: victim, alive: this.aliveIds() });
+        }
+        this.partial = {};
+        R.endNight(s);
+        this.emit({ type: "day", day: s.day, alive: this.aliveIds() });
+        // The client goes straight to the castle on the day event, so the
+        // morning must already be pending when the bell rings.
+        if (this.humanAlive()) { this.pending = { type: "morning" }; this.startMorning(); }
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  emitBanished(rec) {
+    const byLot = !!(rec.revote && rec.revote.drawnByLot);
+    const count = rec.revote ? (rec.revote.tally || {})[rec.id] || 0 : rec.tally[rec.id];
+    this.emit({ type: "banished", id: rec.id, role: rec.role, count, byLot, alive: this.aliveIds() });
+  }
+
+  // ---- the human's answers --------------------------------------------------
+
+  act(action) {
+    const s = this.state;
+    const human = this.humanId;
+    if (!this.pending && action.type === "endMorning" && s.phase === "morning" && this.humanAlive()) {
+      this.endMorning();
+      return;
+    }
+    const p = this.pending;
+    if (!p) throw new Error("nothing is pending");
+    switch (p.type) {
+      case "morning":
+        if (action.type !== "endMorning") throw new Error("expected endMorning");
+        this.pending = null;
+        this.endMorning();
+        return;
+      case "propose": {
+        const team = [...new Set(action.team || [])];
+        if (team.length !== p.size || !team.every((id) => p.candidates.includes(id))) throw new Error(`choose exactly ${p.size} living guests`);
+        this.pending = null;
+        R.propose(s, team);
+        this.emit({ type: "propose", leader: human, team, reason: String(action.reason || "").slice(0, 300) });
+        return;
+      }
+      case "teamVote":
+        this.partial.teamVotes.votes[human] = !!action.approve;
+        this.partial.teamVotes.remarks[human] = String(action.remark || "").slice(0, 300);
+        this.pending = null;
+        return;
+      case "missionCard": {
+        const card = action.card === "sabotage" ? "sabotage" : "success";
+        if (card === "sabotage" && !p.canSabotage) throw new Error("loyal guests cannot sabotage");
+        this.partial.cards[human] = card;
+        this.pending = null;
+        return;
+      }
+      case "statement": {
+        const text = String(action.text || "").trim().slice(0, 1200) || "I have nothing to add.";
+        this.pending = null;
+        this.tableTurn += 1;
+        this.emit({ type: "statement", id: human, text });
+        return;
+      }
+      case "banishVote":
+      case "revote": {
+        if (!p.candidates.includes(action.target)) throw new Error("vote for a living guest other than yourself");
+        this.partial.banish.votes[human] = action.target;
+        this.partial.banish.reasons[human] = String(action.reason || "").slice(0, 300);
+        this.pending = null;
+        return;
+      }
+      case "murder": {
+        if (!p.candidates.includes(action.target)) throw new Error("choose a living loyal guest");
+        this.partial.murder.votes[human] = action.target;
+        this.pending = null;
+        return;
+      }
+      default:
+        throw new Error("unknown pending action");
+    }
+  }
+
+  // ---- private conversations ------------------------------------------------
+
+  async talk(npcId, text, place = "corridor") {
+    if (!this.pending || this.pending.type !== "morning") throw new Error("you can only talk in the morning");
+    const npc = this.ai[npcId];
+    const p = R.player(this.state, npcId);
+    if (!npc || !p || !p.alive) throw new Error("nobody by that name is here");
+    return npc.chat(this.humanId, String(text).slice(0, 600), place, this);
+  }
+
+  async endTalk(npcId) {
+    const npc = this.ai[npcId];
+    if (!npc) return;
+    const turns = npc.notebook.chats[this.humanId] || [];
+    const done = (npc.notebook.reflected ||= {});
+    if (!turns.length || done[this.humanId] === turns.length) return;
+    await npc.reflect(this.humanId, this);
+    done[this.humanId] = turns.length;
+  }
+}
+
+// Used by autoplay: answer the human's pending request with an AiPlayer
+// standing in the human's seat, so an all-AI game can run unattended.
+export async function aiAnswer(session, player) {
+  const p = session.pending;
+  const human = session.humanId;
+  const ctx = (extra) => session.ctxFor(human, extra);
+  switch (p.type) {
+    case "morning": return { type: "endMorning" };
+    case "propose": {
+      const { team, reason } = await player.propose(ctx({ size: p.size, candidates: p.candidates }), session);
+      return { type: "propose", team, reason };
+    }
+    case "teamVote": {
+      const { approve, remark } = await player.voteTeam(ctx({ team: p.team, leader: p.leader }), session);
+      return { type: "teamVote", approve, remark };
+    }
+    case "missionCard": return { type: "missionCard", card: await player.missionCard(ctx({ team: p.team }), session) };
+    case "statement": {
+      const candidates = session.aliveIds().filter((id) => id !== human);
+      return { type: "statement", text: await player.statement(ctx({ candidates, spoken: p.spoken }), session) };
+    }
+    case "banishVote":
+    case "revote": {
+      const { target, reason } = await player.banishVote(ctx({ candidates: p.candidates, revote: p.type === "revote" }), session);
+      return { type: p.type, target, reason };
+    }
+    case "murder": return { type: "murder", target: await player.murderPick(ctx({ candidates: p.candidates }), session) };
+    default: throw new Error("unknown pending " + p.type);
+  }
+}
+
+// Used by autoplay and tests: answer the human's pending request with the
+// heuristic bot so a whole game can run unattended.
+export function botAnswer(session) {
+  const p = session.pending;
+  const ctx = session.ctxFor(session.humanId);
+  switch (p.type) {
+    case "morning": return { type: "endMorning" };
+    case "propose": return { type: "propose", team: heuristicBot.propose({ ...ctx, size: p.size }), reason: "" };
+    case "teamVote": return { type: "teamVote", approve: heuristicBot.voteTeam({ ...ctx, team: p.team }) };
+    case "missionCard": return { type: "missionCard", card: heuristicBot.missionCard({ ...ctx, team: p.team }) };
+    case "statement": return { type: "statement", text: "I'll keep my counsel for now." };
+    case "banishVote": return { type: "banishVote", target: heuristicBot.banishVote(ctx) };
+    case "revote": return { type: "revote", target: heuristicBot.banishVote({ ...ctx, candidates: p.candidates }) };
+    case "murder": return { type: "murder", target: heuristicBot.murder({ ...ctx, candidates: p.candidates }) };
+    default: throw new Error("unknown pending " + p.type);
+  }
+}

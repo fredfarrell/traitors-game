@@ -1,0 +1,24 @@
+{
+  "name": "traitors-game",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k \"node server/index.js\" \"vite\"",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "autoplay": "node server/autoplay.js",
+    "sim": "node server/game/sim.js",
+    "test": "node --test \"server/game/*.test.js\""
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.10.0",
+    "express": "^5.3.0",
+    "phaser": "^3.90.0"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.7",
+    "playwright": "^1.65.1",
+    "vite": "^7.3.8"
+  }
+}

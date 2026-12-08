@@ -1,0 +1,316 @@
+# Traitors — a social deduction game with AI players
+
+STATUS: M0-M3 built and playtested; night murders added 2026-12-03 (see
+the results sections below). Next: M4, the human at the conclave.
+
+## Pitch
+
+One human and seven AI players are guests at a castle. Three of the eight
+are traitors. Each day the group sends a team on a mission that traitors can
+secretly sabotage (Avalon / The Resistance), then everyone sits at the round
+table and votes one person out, whose role is revealed (The Traitors). In
+between, the human walks the castle as a pixel sprite and talks to anyone
+in private, free text, exactly like the advisor game.
+
+No Merlin, no special roles in v1. Just loyal and traitor.
+
+## Rules (v1, all numbers are knobs in `rules.js`)
+
+- PLAYERS: 8 (1 human + 7 AI). TRAITORS: 3. Traitors know each other.
+- The human's role is random from M4 onward. Before that, always loyal.
+- A DAY has four phases:
+  1. MORNING — free roaming. Talk to anyone one-on-one. AI players also
+     talk to each other (simulated). Ring the bell (walk to the hall) when
+     ready.
+  2. MISSION — the leader (rotating seat) proposes a team. Everyone votes
+     approve / reject, votes public. Rejected: leadership passes; a third
+     rejection in a row counts as a failed mission. Approved: team members
+     secretly play SUCCESS or SABOTAGE. Loyal must play success. One
+     sabotage fails the mission. The cards are revealed shuffled.
+  3. ROUND TABLE — each player makes one public statement in seat order.
+     Then everyone votes, publicly, with a one-line reason. Most votes is
+     banished. A tie goes to a revote between the tied players, who do
+     not vote; if that is tied too, one of them is drawn by lot. The
+     banished player's role is revealed and they walk out.
+  4. NIGHT — traitors meet in secret (the conclave) to plan the next day.
+     If the human is a traitor this is a chat scene; otherwise it is
+     simulated. No murders in v1.
+- WIN: missions only. Loyal win when three missions succeed; traitors win
+  when three missions fail. Banishments never end the game by themselves:
+  they change who is left to propose, vote and sabotage. If every
+  traitor is gone the game carries on regardless: nobody at the table
+  knows it, so the suspicion and the banishments keep their bite. If
+  traitors hold a majority they can simply vote their own teams through.
+- TEAM SIZE by players remaining: 8→3, 7→3, 6→2, 5→2, 4→2.
+
+Length: exactly as many days as it takes to reach three mission results,
+so five days at most, with four to seven players left by the end.
+Balance knobs to revisit after play: night murders, a Merlin-style seer,
+parity as a traitor win, team sizes, two-sabotage missions.
+
+## The AI players (the heart of it)
+
+Each AI player is a persona sheet (name, temperament, voice, tells, sprite
+palette) plus a hidden role plus a PRIVATE NOTEBOOK on the server:
+
+- `ledger`: suspicion score and reasons per other player, updated after
+  every public event and every private chat. This is the backbone: every
+  decision reads the ledger, so behaviour stays consistent across calls
+  instead of being re-derived from scratch each time.
+- `chats`: transcripts of its private conversations (with the human and
+  with other AI players).
+- `plan` (traitors only): what the conclave agreed.
+
+Every decision is one server-side call that returns JSON with a private
+part (ledger updates, reasoning, which never reaches the screen) and a
+public part (what is said or how it votes):
+
+| Decision         | Who          | Output                              |
+| ---------------- | ------------ | ----------------------------------- |
+| private chat     | anyone       | reply text, ledger delta            |
+| propose team     | leader       | team ids, public justification      |
+| team vote        | everyone     | approve/reject, optional remark     |
+| mission card     | traitors     | success/sabotage                    |
+| statement        | everyone     | public statement, ledger delta      |
+| banishment vote  | everyone     | target id, one-line reason          |
+| conclave         | traitors     | who sabotages, who to pile on       |
+
+Prompt = rules summary + persona + role (+ fellow traitors) + PUBLIC LOG
+(missions, votes, statements, banishments, revealed roles) + its notebook
++ the specific question. The public log is the same text for everyone, so
+AI deductions are grounded in exactly what the human saw.
+
+AI-to-AI conversations: each morning a few random pairs talk for two or
+three exchanges (one call per exchange). Both notebooks record it. Later
+(M3) the human can overhear if standing nearby, and can ask "what did X
+say to you", which the AI answers from its chats.
+
+Traitor play needs a few explicit tactics in the prompt: sabotage only
+when the cover is plausible, vote with the crowd, accuse a loyal player
+who is already under suspicion, do not both sabotage the same mission.
+Loyal play: trust the vote record over the talk.
+
+Budget: roughly 25 to 35 calls per day with 7 AI players. Model is a
+config value; default Sonnet 5.5 for statements and chats, with the
+option of Haiku 5.5 for mechanical votes if cost bites. The notebook is
+trimmed to a token budget the same way the advisor's NPC memory was.
+
+## What the human sees
+
+- CASTLE MAP (one screen-plus): great hall with the round table, long
+  corridor, library, kitchens, chapel, garden, a few guest chambers. Same
+  tile style as the advisor palace (`art.js` approach, new palette: cold
+  stone, candlelight, tartan). Players wander between rooms during the
+  morning and pair up when they are chatting.
+- TALK: walk up, press E, free-text chat overlay. Reused from the advisor.
+- MISSION SCENE: portraits in a row. If leader, click to pick the team.
+  Vote buttons. If on the team, a success/sabotage card. Reveal animation.
+- ROUND TABLE SCENE: everyone seated, statements typed out one by one,
+  the human types theirs, then votes drop in one at a time, the banished
+  player's role card flips and they walk out of the hall.
+- JOURNAL (J): public log, plus a suspicion grid the human fills in.
+- GAME OVER: who the traitors were, the full vote record.
+
+## Tech stack
+
+Same as the advisor, but a standalone project (no dependency on the
+editor server):
+
+- Client: Phaser 3 + Vite. `art.js`, `map.js`, movement, dialogue UI and
+  chat overlay copied from `advisor/game` and adapted.
+- Server: Express + `@anthropic-ai/sdk`. API key from the browser's
+  localStorage prompt (as before) or `ANTHROPIC_API_KEY`.
+- Save: one JSON file, written after every phase, so a refresh resumes.
+
+```
+traitors_game/
+  package.json            one package: vite, phaser, express, sdk
+  server/
+    index.js              express + static + /api routes
+    game/rules.js         PURE game logic: state machine, team sizes,
+                          win checks. No I/O, unit-testable with node.
+    game/engine.js        runs a day phase by phase, calls players
+    ai/llm.js             Anthropic client, JSON parsing, model config
+    ai/player.js          AI player: notebook, decide(question)
+    ai/prompts.js         prompt builders per decision
+    ai/bots.js            scripted bots (random / simple heuristics) for
+                          balance testing without an API key
+    personas/*.md         seven character sheets
+  src/
+    main.js, api.js, art.js, map.js
+    scenes/CastleScene.js, MissionScene.js, RoundTableScene.js,
+           ConclaveScene.js, UIScene.js, GameOverScene.js
+  data/save.json
+  PLAN.md
+```
+
+## Milestones (each one playable or runnable)
+
+- M0 — RULES SIM. `rules.js` + scripted bots, run from node as a text
+  simulation. Play 1000 games, check game length and win rates, tune
+  player/traitor counts and team sizes. No art, no API. (A day's work,
+  saves a lot of later arguing with the LLM about balance.)
+- M1 — WALKING SKELETON. Castle map, seven NPC sprites with personas, the
+  chat overlay wired to the server. You can walk and talk; no game yet.
+- M2 — FULL LOOP, HUMAN LOYAL. Mission and round table scenes, AI players
+  deciding through the LLM with notebooks, a game from start to game
+  over. AI-to-AI chats simulated but not overhearable.
+- M3 — SMART CASTLE. Overhearing, "what did X tell you", conclave
+  planning, traitor tactics tuned, journal suspicion grid. This is where
+  playtesting shows whether the AIs are fun to deceive and be deceived by.
+- M4 — HUMAN AS TRAITOR. Random role, conclave chat scene, sabotage card,
+  the lying side of the chat loop. Then polish: portraits, walk-out
+  cutscene, sound.
+
+## M0 results (2026-11-17)
+
+Built: `server/game/rules.js` (pure rules), `suspicion.js` (public-record
+suspicion model), `bots.js` (random and heuristic bots), `engine.js`
+(runs a game by asking players), `sim.js` (CLI simulator), `rules.test.js`.
+
+    npm test
+    npm run sim -- 4000 heuristic heuristic [players=8 traitors=3 team8=2 lieLow=0.3 show=1 ...]
+
+Heuristic bots: loyal trust the public record (failed missions blame
+unrevealed team members, approving a failed team is mildly suspicious,
+successes are weak evidence of loyalty), vote teams down when a top
+suspect is aboard, and banish the top suspect with a shared tie-break.
+Traitors propose themselves plus trusted loyals, reject traitor-free
+teams three times in four, only one traitor per team sabotages, and
+they pile banishment votes onto the most suspected loyal.
+
+Default rules, 4000 games, heuristic vs heuristic:
+
+| variant                         | loyal win | mean days | traitors caught |
+| ------------------------------- | --------- | --------- | --------------- |
+| 8 players, 3 traitors (default) | 65%       | 4.0       | 1.4             |
+| teams of 2 while 7+ remain      | 81%       | 4.2       | 1.6             |
+| traitors lie low 30% early      | 69%       | 4.2       | 1.2             |
+| 9 players, 3 traitors           | 66%       | 4.0       | 1.4             |
+| 5 rejections instead of 3       | 68%       | 4.0       | 1.3             |
+| 8 players, 2 traitors           | 100%      | 4.2       | 1.4             |
+| random bots both sides          | 40%       | 4.1       | 0.6             |
+
+Reading: 8/3 is the right shape. Two traitors is hopeless once the loyal
+side reads the record at all. The default is swingy: about 30% of games
+are 0-3 traitor sweeps (the first team almost always carries a traitor)
+and most of the rest are loyal wins by 3-1 or 3-2. Dramatic rather than
+balanced, which suits a first playable; LLM players who talk and lie
+will shift these numbers anyway. The human seat is banished before the
+end in about a third of games, so the client needs a spectator mode.
+
+## M1 + M2 status (2026-11-18)
+
+Built and smoke-tested in a browser (Playwright against the dev servers,
+with the AI replaced by scripted bots via TRAITORS_MOCK=1; the LLM path
+has not yet been exercised with a real key on this machine):
+
+- Castle: ten rooms, seven guests wandering their home rooms, free-text
+  private conversation box, the bell in the Great Hall.
+- Table: seated guests, leader marker, team rings, vote marks, mission
+  card reveal, statements with typewriter, banishment votes with
+  reasons, tie and revote, role reveal, empty chair for the banished.
+- Human input: team picking by clicking seats, approve/reject, mission
+  card (sabotage only if traitor), statement, banishment vote, optional
+  remarks and reasons.
+- Server: GameSession drives the rules; AI players answer through
+  structured JSON outputs; every failure falls back to the heuristic bot
+  so the game never stalls; save.json after every change, so a refresh
+  resumes mid-day (today's events replay).
+- Spectator mode when the human is banished.
+- AI notebook: suspicion scores, notes, private chat transcripts, a
+  "reflect" call after each conversation with the human.
+
+Not yet (M3): AI-to-AI morning conversations, overhearing, the traitors'
+conclave, a suspicion grid in the journal. Human-as-traitor already
+works mechanically (random role) but has no conclave scene.
+
+## M3 results (2026-11-18)
+
+Built, in `session.js` with the client in `CastleScene.js`/`UIScene.js`:
+
+- Morning conversations: each morning the living AIs are paired at random
+  (avoiding yesterday's pairs) and given a room. Four lines per pair (open,
+  answer, reply, close); each guest's second line also files a note and
+  new suspicions, so there is no separate reflect call. They run in the
+  background from the first `/api/morning` poll while the human walks, and
+  the bell waits for them to finish (`settleMorning` before the proposal).
+  Both notebooks get the transcript, so "what did X say to you" works
+  through the ordinary chat.
+- Overhearing: the pair stand together in their room with "…" over them;
+  lines appear as they are generated, and the human within ~4 tiles of the
+  speaker catches the current line (speech bubble + toast + journal). The
+  AIs are not told they can be overheard.
+- Night: a `night` event first (so the table can show it), then every AI
+  "dreams" (one call: inconsistencies, which theories survive, what to
+  look for tomorrow; traitors also check how they look from outside),
+  kept in full as `notebook.dreams` (last two go in every prompt). Then
+  the AI traitors hold a two-round conclave; the transcript goes in each
+  traitor's notebook and the closing note becomes a "(plan)" note. The
+  loyal dreams run alongside the conclave to keep the night short. A human
+  traitor is "absent" from the conclave and reads it in the journal (M4
+  gives them the scene).
+- Journal: three pages (Tab): the record; the table (every proposal and
+  banishment vote per guest, plus the human's own 0-10 suspicion per
+  guest, kept server-side in `humanGrid`); whispers (overheard lines,
+  conclaves for a traitor).
+- Autoplay `--ai` runs all of it with the stand-in taking part; the saved
+  transcript and `scripts/replay.mjs` print the conversations, conclaves
+  and dreams.
+
+Cost: roughly 25 extra calls a day (12 chat, 7 dream, up to 6 conclave).
+Not done: the human joining the conclave or AI pairs; AIs knowing they
+might be overheard (a design choice, revisit if traitor pairs are too
+candid in corridors).
+
+## Playtest 2026-12-03 and the changes it led to
+
+Two human games running ended 3-0 to the loyal with no sabotage and the
+human banished on day 1. Causes: the one traitor who got a seat played
+success to bank trust and never got another; teams shrink to two, so the
+table resends a proven pair; rejecting a team was the only day-one tell.
+
+Changes:
+
+- Night murders (`murders` in `rules.js`, on by default; off with
+  `TRAITORS_MURDERS=0`, `--no-murders` in autoplay, `murders=0` in the
+  sim). From the second night (`murderFirstNight`) the traitors kill one
+  loyal guest, unless that would leave fewer than four (`murderMinGuests`).
+  Each living traitor names a guest after the conclave; most named dies,
+  ties by lot; a human traitor votes too. With 8 guests that is one murder
+  a game, on night 2.
+- Traitor tactics reworded: a seat is a chance to sabotage, banking trust
+  is a mistake, blame is a price worth paying, fail everything at 2-0.
+- The two lines that made rejecting a team a tell are gone; the loyal are
+  told the team vote is theirs to use.
+- Guests know morning talk can be overheard; traitors are told to speak as
+  loyal guests everywhere but the conclave.
+
+Simulator, heuristic bots both sides, 4000 games each:
+
+| variant                               | loyal win | murders |
+| ------------------------------------- | --------- | ------- |
+| no murders                            | 67%       | 0       |
+| every night (down to 4 guests)        | 26%       | 2       |
+| night 1 only                          | 46%       | 1       |
+| from night 2 (default)                | 55%       | 1       |
+| from night 2, down to 3 guests        | 47%       | 1.5     |
+
+The LLM loyal have been stronger than the bot loyal (5 of 6 games), so
+`TRAITORS_MURDER_FIRST_NIGHT=1` is the next thing to try if the loyal
+still win too easily. Side effect to watch: a night with no murder while
+murders are still possible tells the table every traitor is gone.
+
+## Open questions
+
+1. DECIDED: 8 players, 3 traitors, missions are the only win condition.
+   Murders, Merlin and other drama to be judged after playtesting.
+2. Reveal role on banishment: yes proposed (Traitors-style). Hiding it
+   makes the game much harder and the AIs much weaker.
+3. Night murders: added 2026-12-03 as a switch, see above.
+4. Setting: a new one (a storm-bound Highland castle, guests of an absent
+   host) rather than Velmaris, so the two games do not collide. Could be
+   the same world with a different cast if preferred.
+5. Human role: random from M4, loyal before that.
+6. Vote-rejection limit: three in a row = a failed mission (Avalon uses
+   five, too slow for a six-day game).

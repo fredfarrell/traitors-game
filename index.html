@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Traitors</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; font-family: monospace; }
+    body { display: flex; align-items: center; justify-content: center; }
+    #wrap { position: relative; }
+    #game canvas { image-rendering: pixelated; display: block; }
+    /* Free-text input overlay: conversations in the castle, statements at the table. */
+    #chat-input-row {
+      position: absolute; left: 24px; right: 24px; bottom: 26px;
+      display: none; gap: 8px;
+    }
+    #chat-input-row.active { display: flex; }
+    #chat-input {
+      flex: 1; background: #0d0d14; color: #e8e4da;
+      border: 2px solid #b08d57; border-radius: 4px;
+      padding: 8px 10px; font-family: monospace; font-size: 15px; outline: none;
+    }
+    #chat-input::placeholder { color: #6a6f7d; }
+    #restart-btn {
+      position: absolute; top: 8px; right: 10px;
+      background: #101018; color: #8a90a2;
+      border: 1px solid #32384a; border-radius: 4px;
+      padding: 4px 10px; font-family: monospace; font-size: 12px; cursor: pointer;
+    }
+    #restart-btn:hover { color: #d96c6c; border-color: #d96c6c; }
+  </style>
+</head>
+<body>
+  <div id="wrap">
+    <div id="game"></div>
+    <button id="restart-btn" title="Abandon this game and start another">↺ new game</button>
+    <div id="chat-input-row">
+      <input id="chat-input" type="text" autocomplete="off" maxlength="600">
+    </div>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,105 @@
+# Traitors at Glenmorrow Castle
+
+A social deduction game: you and seven AI guests, three of them traitors.
+Missions that can be sabotaged (Avalon), a round table that banishes one
+guest a day (The Traitors), and free-text conversations with every guest.
+
+## Running it
+
+    npm install
+    npm run dev          # game server on :5300 + Vite on :5173
+    # open http://localhost:5173
+
+On first load the browser asks for an Anthropic API key, kept only in that
+browser's localStorage. Leave it blank to use the server's `ANTHROPIC_API_KEY`
+environment variable instead. The AI players default to `claude-opus-5-5`;
+set `TRAITORS_MODEL` on the server, or `localStorage.setItem("traitors-model",
+"claude-sonnet-5-5")` in the browser, to change it.
+
+To change or clear a stored key, run `localStorage.removeItem("traitors-api-key")`
+in the browser console and reload. For a production build: `npm run build`
+then `npm start` and open http://localhost:5300.
+
+Controls: arrows or WASD to move, E to talk or ring the bell, J for the
+journal (Tab turns its pages), space to skip ahead at the table. Esc steps
+out of a conversation.
+
+## Playing
+
+- Morning: walk the castle and talk privately to any guest. The guests
+  also pair off and talk to each other, in real time as you walk; a pair
+  standing together with "…" over them is mid-conversation, and if you
+  stand close you catch the line being said (it goes in your journal). The
+  guests know that voices carry, so traitors keep their plans for the
+  conclave. When ready, ring the bell in the Great Hall.
+- Mission: the leader proposes a team, everyone votes, the team plays
+  success or sabotage cards in secret. One sabotage fails the mission.
+- Round table: everyone speaks in turn, then votes. Most votes is banished
+  and their role revealed. Ties go to a revote between the tied guests,
+  then lots.
+- Night: every AI guest goes back over the day alone (its "dream": where
+  words and votes disagree, which theories survive, what to look for
+  tomorrow), then the AI traitors meet in a two-round conclave to plan. If
+  you are a traitor the conclave transcript appears in your journal; you
+  do not take part yet.
+- Murder: from the second night on, the traitors kill one loyal guest, who
+  is found at dawn (so the table knows the victim was loyal). Each traitor
+  names a guest and the most named dies; if you are a traitor you get a
+  vote too, after seeing what your fellows chose. No murder once it would
+  leave fewer than four guests. To play without murders put
+  `TRAITORS_MURDERS=0` in `.env` (or the shell) before starting a new game;
+  `TRAITORS_MURDER_FIRST_NIGHT=1` starts them a night earlier.
+- First to three missions wins. If you are banished you watch the rest.
+
+The journal (J) has three pages: the record; the table, a grid of every
+proposal and vote per guest plus a suspicion score of your own per guest
+(↑↓ pick a guest, ←→ adjust; nobody else sees it); and whispers, what you
+have overheard and, for a traitor, the conclaves.
+
+## Other commands
+
+    npm test                      # rules tests
+    npm run sim -- 4000           # balance simulator with scripted bots
+    npm run autoplay              # a whole game in the terminal: AI guests,
+                                  # your seat played by the scripted bot
+    npm run autoplay -- --ai      # all eight seats AI (Hamish takes yours)
+    npm run autoplay -- --ai --games 3 --quiet   # several, summary table only
+    npm run autoplay -- --mock    # no API calls at all (bots stand in)
+    npm run autoplay -- --ai --no-murders        # the same without night murders
+    npm run sim -- 4000 heuristic heuristic murders=0   # balance without murders
+    node scripts/replay.mjs data/games/<file>.json   # record + AI notebooks
+    node scripts/probe.mjs 3      # send one round-table question repeatedly
+                                  # and print refusal details
+    node scripts/cacheprobe.mjs   # check what breaks the prompt cache
+    node scripts/smoke.mjs 2      # browser smoke test against npm run dev
+                                  # (set TRAITORS_MOCK=1 on the server first)
+
+A second server for testing can run beside your game: `PORT=5311
+TRAITORS_MOCK=1 TRAITORS_DATA=<some empty dir> node server/index.js`
+serves the built client (`npm run build`) on that port with its own save,
+and `node scripts/smoke.mjs 2 http://localhost:5311/` drives it.
+
+Autoplay needs `ANTHROPIC_API_KEY` (unless `--mock`): put a line
+`ANTHROPIC_API_KEY=sk-ant-...` in a `.env` file in the project root (it is
+gitignored and read by the server and autoplay alike), or set it in the shell. Every
+finished game, in the browser or autoplay, is kept under `data/games/` as
+JSON plus a readable transcript. `TRAITORS_EFFORT` (default `medium`) sets
+the one effort level used for every AI call. Prompts are cached for an hour
+by default (`TRAITORS_CACHE_TTL=5m` for the cheaper short cache, which
+autoplay uses). Each day costs about 20 calls for the table plus, since M3,
+roughly 12 for the morning conversations, 7 for the dreams and up to 6 for
+the conclave; see the figure printed at the end of an autoplay game for the
+current cost on Opus 5.5.
+
+## Layout
+
+    server/index.js          Express API, serves dist/ in production
+    server/game/rules.js     pure game rules (the single source of truth)
+    server/game/session.js   one running game: AI players, events, pending input,
+                             the morning conversations, the night (dreams, conclave)
+    server/game/narrate.js   the public record as prose (journal + AI prompts)
+    server/game/bots.js      scripted bots: balance testing and fallbacks
+    server/ai/               LLM wrapper, prompts, the AI player + notebook
+    server/personas/*.md     the seven guests (edit freely)
+    src/                     Phaser client: castle, table, UI, title, game over
+    data/save.json           the current game (deleted on "new game")

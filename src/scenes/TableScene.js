@@ -1,0 +1,419 @@
+// The mission and the round table: everyone seated, events played out one
+// by one, and the human asked for each decision in turn.
+
+import Phaser from "phaser";
+import { api } from "../api.js";
+import { ask } from "../input.js";
+import { paletteKey } from "../art.js";
+import { setSnap, listOf, COLORS, FONT } from "../state.js";
+import { hudText } from "./CastleScene.js";
+
+const W = 960;
+const CX = 480, CY = 222, RX = 280, RY = 92;
+const PANEL_Y = 410;
+const PANEL_H = 210;
+
+export default class TableScene extends Phaser.Scene {
+  constructor() { super("table"); }
+
+  create() {
+    this.snap = this.registry.get("snap");
+    this.me = this.snap.me.id;
+    this.shownSeq = this.registry.get("shownSeq") ?? 0;
+    this.registry.set("busy", true);
+    this.registry.set("hud", { text: hudText(this.snap) });
+    this.game.events.emit("ui:prompt", null);
+    this.game.events.emit("ui:room", "The Great Hall");
+    this.game.events.emit("ui:hint", "space skip · J journal");
+
+    // the table
+    const g = this.add.graphics();
+    g.fillStyle(0x2e1d12, 1).fillEllipse(CX, CY + 8, RX * 2, RY * 2);
+    g.fillStyle(0x4a3222, 1).fillEllipse(CX, CY, RX * 2, RY * 2);
+    g.lineStyle(2, 0x5e4130, 1).strokeEllipse(CX, CY, RX * 2 - 30, RY * 2 - 30);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const x = CX + Math.cos(a) * 120, y = CY + Math.sin(a) * 40;
+      g.fillStyle(0xefe6d0, 1).fillRect(x - 1, y - 6, 2, 6);
+      g.fillStyle(0xffe08a, 1).fillRect(x - 1, y - 8, 2, 2);
+    }
+
+    // seats
+    this.seats = {};
+    const players = this.snap.view.players;
+    const n = players.length;
+    for (const p of players) {
+      const a = -Math.PI / 2 + (p.seat / n) * Math.PI * 2;
+      const x = CX + Math.cos(a) * (RX + 44), y = CY + Math.sin(a) * (RY + 48);
+      const sprite = this.add.image(x, y, "char-" + paletteKey(p.id === this.me ? "player" : p.id)).setScale(3).setInteractive({ useHandCursor: true });
+      const name = this.add.text(x, y + 30, p.id, { fontFamily: FONT, fontSize: "13px", color: p.id === this.me ? COLORS.bright : COLORS.text }).setOrigin(0.5, 0);
+      const marker = this.add.text(x, y - 34, "", { fontFamily: FONT, fontSize: "13px", color: COLORS.gold, fontStyle: "bold" }).setOrigin(0.5, 1);
+      const tag = this.add.text(x, y + 44, "", { fontFamily: FONT, fontSize: "11px", color: COLORS.dim }).setOrigin(0.5, 0);
+      const ring = this.add.graphics().setVisible(false);
+      ring.lineStyle(2, 0xd4af37, 1).strokeCircle(x, y, 30);
+      const seat = { id: p.id, x, y, sprite, name, marker, tag, ring, alive: p.alive };
+      sprite.on("pointerdown", () => this.onSeatClick && this.onSeatClick(p.id));
+      this.seats[p.id] = seat;
+      if (!p.alive) this.markBanished(p.id, p.role, (this.snap.view.murdered || []).some((m) => m.id === p.id));
+    }
+    // The phase label sits in the room-label slot, top left.
+    this.status = { setText: (t) => this.game.events.emit("ui:room", t) };
+    this.cards = [];
+
+    // message panel
+    const panel = this.add.graphics();
+    panel.fillStyle(COLORS.panel, 0.95).fillRect(20, PANEL_Y, W - 40, PANEL_H);
+    panel.lineStyle(2, 0xe8e4da, 1).strokeRect(20, PANEL_Y, W - 40, PANEL_H);
+    this.speakerText = this.add.text(40, PANEL_Y + 12, "", { fontFamily: FONT, fontSize: "16px", color: COLORS.gold, fontStyle: "bold" });
+    this.bodyText = this.add.text(40, PANEL_Y + 38, "", { fontFamily: FONT, fontSize: "16px", color: COLORS.text, wordWrap: { width: W - 100 }, lineSpacing: 5 });
+    this.hintText = this.add.text(W - 40, PANEL_Y + PANEL_H - 12, "space ▸", { fontFamily: FONT, fontSize: "13px", color: COLORS.dim }).setOrigin(1, 1).setVisible(false);
+    this.buttons = [];
+    this.typing = null;
+    this.skipFn = null;
+
+    const skip = () => { if ((document.activeElement && document.activeElement.id === "chat-input") || this.registry.get("journal")) return; this.skip(); };
+    this.input.keyboard.on("keydown-SPACE", skip);
+    this.input.keyboard.on("keydown-E", skip);
+    this.input.keyboard.on("keydown-ENTER", skip);
+    this.input.on("pointerdown", (_p, objs) => { if (!objs.length) skip(); });
+
+    // The scene only counts as active once create() has returned.
+    this.events.once(Phaser.Scenes.Events.UPDATE, () => {
+      this.loop().catch((e) => console.error("table loop stopped:", e));
+    });
+  }
+
+  // ---- the drive loop -----------------------------------------------------
+
+  async loop() {
+    while (this.scene.isActive("table")) {
+      const snap = this.snap;
+      const unseen = snap.events.filter((e) => e.seq > this.shownSeq);
+      for (const e of unseen) {
+        this.shownSeq = e.seq;
+        this.registry.set("shownSeq", e.seq);
+        const next = await this.show(e);
+        if (!this.scene.isActive("table")) return;
+        if (next) { this.registry.set("busy", false); this.scene.start(next); return; }
+      }
+      if (snap.view.phase === "over") { this.registry.set("busy", false); this.scene.start("gameover"); return; }
+      if (snap.pending) {
+        if (snap.pending.type === "morning") { this.registry.set("busy", false); this.scene.start("castle"); return; }
+        const action = await this.askHuman(snap.pending);
+        this.waiting("The table waits...");
+        try {
+          this.snap = await api.act(action);
+          setSnap(this, this.snap);
+        } catch (e) {
+          await this.say("", "(" + e.message + ")", 1500);
+          this.snap = await api.state();
+          setSnap(this, this.snap);
+        }
+        this.noteWarnings();
+        continue;
+      }
+      this.waiting(snap.view.phase === "night" ? "The castle sleeps. Every guest turns the day over; somewhere, the traitors whisper..." : "The guests confer...");
+      try {
+        this.snap = await api.advance(this.shownSeq + 1);
+        setSnap(this, this.snap);
+        this.noteWarnings();
+      } catch (e) {
+        await this.say("", "(" + e.message + ")  Retrying.", 2500);
+      }
+    }
+  }
+
+  noteWarnings() {
+    const w = this.snap.warnings || [];
+    const seen = this.registry.get("warningsSeen") || 0;
+    if (w.length && this.snap.usage && this.snap.usage.calls === 0 && seen === 0) {
+      this.game.events.emit("ui:toast", "The AI players are not answering (" + w[w.length - 1].msg + "). Scripted stand-ins are playing for them.");
+      this.registry.set("warningsSeen", 1);
+    }
+  }
+
+  waiting(text) {
+    this.speakerText.setText("");
+    this.bodyText.setText(text).setColor(COLORS.dim);
+    this.hintText.setVisible(false);
+  }
+
+  // Typewriter a line; resolves after a hold or on skip.
+  say(speaker, text, hold) {
+    return new Promise((resolve) => {
+      this.speakerText.setText(speaker || "");
+      this.bodyText.setText("").setColor(COLORS.text);
+      this.hintText.setVisible(false);
+      const full = text;
+      let i = 0;
+      const finish = () => {
+        if (this.holdTimer) { this.holdTimer.remove(); this.holdTimer = null; }
+        this.hintText.setVisible(false);
+        this.skipFn = null;
+        resolve();
+      };
+      const done = () => {
+        if (this.typing) { this.typing.remove(); this.typing = null; }
+        this.bodyText.setText(full);
+        this.hintText.setVisible(true);
+        const h = hold ?? Math.min(6000, 1200 + full.length * 28);
+        this.holdTimer = this.time.delayedCall(h, finish);
+      };
+      if (this.typing) this.typing.remove();
+      this.typing = this.time.addEvent({
+        delay: 12, repeat: Math.max(0, full.length - 1),
+        callback: () => { i += 1; this.bodyText.setText(full.slice(0, i)); if (i >= full.length) done(); },
+      });
+      this.skipFn = () => { if (this.typing) done(); else finish(); };
+    });
+  }
+
+  skip() { if (this.skipFn) this.skipFn(); }
+  pause(ms) { return new Promise((r) => this.time.delayedCall(ms, r)); }
+
+  // ---- seat visuals ---------------------------------------------------------
+
+  clearMarkers() { for (const s of Object.values(this.seats)) { s.marker.setText(""); s.ring.setVisible(false); } }
+  highlight(ids, on = true) { for (const id of ids) this.seats[id] && this.seats[id].ring.setVisible(on); }
+  setMarker(id, text, color = COLORS.gold) { const s = this.seats[id]; if (s) s.marker.setText(text).setColor(color); }
+
+  markBanished(id, role, murdered = false) {
+    const s = this.seats[id];
+    if (!s) return;
+    s.alive = false;
+    s.sprite.setTexture("chair-empty").setAlpha(0.8);
+    s.name.setColor(COLORS.dim);
+    s.tag.setText(murdered ? "MURDERED" : role ? role.toUpperCase() : "banished").setColor(role === "traitor" ? COLORS.bad : COLORS.good);
+    s.marker.setText("");
+    s.ring.setVisible(false);
+  }
+
+  clearCards() { for (const c of this.cards) c.destroy(); this.cards = []; }
+
+  // ---- showing events ------------------------------------------------------
+
+  async show(e) {
+    const v = this.snap.view;
+    switch (e.type) {
+      case "day":
+        if (this.snap.me.alive) return "castle";
+        this.clearMarkers(); this.clearCards();
+        await this.say("", `Day ${e.day}. ${e.alive.length} guests remain. You watch from the gallery.`);
+        return null;
+      case "leader":
+        this.clearMarkers(); this.clearCards();
+        this.status.setText(`The Great Hall · mission ${v.score.loyal + v.score.traitor + 1}`);
+        this.setMarker(e.leader, "LEADER");
+        await this.say("", `${e.leader} leads today's mission: a team of ${e.size}.`);
+        return null;
+      case "propose":
+        this.clearMarkers();
+        this.setMarker(e.leader, "LEADER");
+        this.highlight(e.team);
+        await this.say(e.leader, e.reason ? `${e.reason}  (${listOf(e.team)})` : `I propose ${listOf(e.team)}.`);
+        return null;
+      case "teamVote": {
+        for (const id of e.order) {
+          const aye = e.votes[id];
+          this.setMarker(id, aye ? "✓" : "✗", aye ? COLORS.good : COLORS.bad);
+          if (e.remarks[id]) await this.say(id, e.remarks[id], 1400); else await this.pause(250);
+        }
+        const ayes = e.order.filter((id) => e.votes[id]).length;
+        await this.say("", `${ayes} for, ${e.order.length - ayes} against. The team is ${e.approved ? "approved" : "rejected"}.`);
+        if (e.thirdRejection) {
+          await this.say("", "That is three rejections in a row. The mission is forfeit and counts as a failure.");
+          this.registry.set("hud", { text: hudText(this.snap) });
+        }
+        if (!e.approved) this.clearMarkers();
+        return null;
+      }
+      case "mission": {
+        for (const id of e.order || []) this.setMarker(id, "");
+        await this.say("", `${listOf(e.team)} set out on the mission...`, 1400);
+        const cards = [...Array(e.team.length - e.sabotages).fill("card-success"), ...Array(e.sabotages).fill("card-sabotage")];
+        const startX = CX - ((cards.length - 1) * 60) / 2;
+        cards.forEach((_, i) => this.cards.push(this.add.image(startX + i * 60, CY, "card-back").setScale(4)));
+        await this.pause(700);
+        for (let i = 0; i < cards.length; i++) {
+          this.cards[i].setTexture(cards[i]);
+          await this.pause(cards[i] === "card-sabotage" ? 900 : 500);
+        }
+        this.registry.set("hud", { text: hudText(this.snap) });
+        await this.say("", e.result === "fail"
+          ? `The mission FAILS. ${e.sabotages} sabotage card${e.sabotages === 1 ? "" : "s"}. Missions: loyal ${e.score.loyal}, traitors ${e.score.traitor}.`
+          : `The mission succeeds. Every card was success. Missions: loyal ${e.score.loyal}, traitors ${e.score.traitor}.`);
+        return null;
+      }
+      case "roundTable":
+        this.clearMarkers();
+        this.status.setText("The Great Hall · the round table");
+        await this.say("", "The round table. Each guest speaks in turn, then everyone votes to banish one of their number.", 2200);
+        return null;
+      case "statement":
+        this.clearMarkers();
+        this.highlight([e.id]);
+        await this.say(e.id, e.text);
+        return null;
+      case "banishVote": {
+        this.clearMarkers(); this.clearCards();
+        for (const id of e.order) {
+          this.setMarker(id, "→ " + e.votes[id], COLORS.bad);
+          await this.say(id, e.reasons[id] ? `${e.votes[id]}. ${e.reasons[id]}` : `I vote ${e.votes[id]}.`, e.reasons[id] ? undefined : 900);
+        }
+        const tally = Object.entries(e.tally).sort((a, b) => b[1] - a[1]).map(([id, c]) => `${id} ${c}`).join(", ");
+        await this.say("", `The votes: ${tally}.`, 2000);
+        return null;
+      }
+      case "tie":
+        this.clearMarkers();
+        this.highlight(e.candidates);
+        await this.say("", `A tie between ${listOf(e.candidates)}. They fall silent while the rest of the table votes again.`);
+        return null;
+      case "revote": {
+        for (const id of e.order) {
+          this.setMarker(id, "→ " + e.votes[id], COLORS.bad);
+          await this.say(id, `${e.votes[id]}.`, 700);
+        }
+        if (e.drawnByLot) await this.say("", "Tied again. Lots are drawn.", 1800);
+        return null;
+      }
+      case "banished": {
+        this.clearMarkers();
+        this.highlight([e.id]);
+        await this.say("", `${e.id} is banished${e.byLot ? " by lot" : ` with ${e.count} votes`}.`, 1800);
+        this.markBanished(e.id, e.role);
+        await this.say("", `${e.id} was ${e.role.toUpperCase()}.`, 2600);
+        if (e.id === this.me) this.game.events.emit("ui:toast", "You have been banished. You will watch the rest unfold from the gallery.");
+        return null;
+      }
+      case "night":
+        this.clearMarkers();
+        this.status.setText("The Great Hall · night");
+        await this.say("", this.snap.me.role === "traitor"
+          ? "Night falls over Glenmorrow. The guests retire to their chambers. Your fellow traitors slip away to confer; what they agree will be in your journal."
+          : "Night falls over Glenmorrow. The guests retire to their chambers to turn the day over, and somewhere in the dark the traitors confer.", 3000);
+        return null;
+      case "murder":
+        this.clearMarkers(); this.clearCards();
+        this.status.setText("The Great Hall · dawn");
+        this.highlight([e.id]);
+        await this.say("", e.id === this.me
+          ? "You do not wake. In the night the traitors came for you."
+          : `Dawn. ${e.id} does not come down to breakfast. ${e.id} has been murdered in the night.`, 2600);
+        this.markBanished(e.id, "loyal", true);
+        await this.say("", e.id === this.me ? "You were LOYAL, and now the table knows it." : `${e.id} was LOYAL: the traitors only kill the loyal.`, 2600);
+        if (e.id === this.me) this.game.events.emit("ui:toast", "You have been murdered. You will watch the rest unfold from the gallery.");
+        return null;
+      case "over":
+        return "gameover";
+      default:
+        return null;
+    }
+  }
+
+  // ---- asking the human ----------------------------------------------------
+
+  button(x, y, label, cb, enabled = true) {
+    const t = this.add.text(x, y, ` ${label} `, {
+      fontFamily: FONT, fontSize: "15px", color: enabled ? COLORS.text : COLORS.dim,
+      backgroundColor: enabled ? "#2a2f3f" : "#15171e", padding: { x: 8, y: 6 },
+    }).setOrigin(1, 1);
+    if (enabled) {
+      t.setInteractive({ useHandCursor: true })
+        .on("pointerover", () => t.setColor(COLORS.bright))
+        .on("pointerout", () => t.setColor(COLORS.text))
+        .on("pointerdown", () => cb());
+    }
+    this.buttons.push(t);
+    return t;
+  }
+
+  clearButtons() { for (const b of this.buttons) b.destroy(); this.buttons = []; this.onSeatClick = null; }
+
+  instruct(text) {
+    this.speakerText.setText("You");
+    this.bodyText.setText(text).setColor(COLORS.bright);
+    this.hintText.setVisible(false);
+  }
+
+  async askHuman(p) {
+    this.clearButtons();
+    switch (p.type) {
+      case "propose": {
+        const team = await this.pickSeats(p.candidates, p.size, `You lead today. Choose ${p.size} guests for the mission (click the seats, yourself included if you like).`);
+        const reason = await ask(this, { placeholder: "Say a word to the table about your choice (optional, Esc to skip)" });
+        return { type: "propose", team, reason: reason || "" };
+      }
+      case "teamVote": {
+        this.highlight(p.team);
+        this.instruct(`${p.leader} proposes ${listOf(p.team)}. Approve or reject?`);
+        const approve = await new Promise((resolve) => {
+          this.button(W - 180, PANEL_Y + PANEL_H - 14, "Approve", () => resolve(true));
+          this.button(W - 60, PANEL_Y + PANEL_H - 14, "Reject", () => resolve(false));
+        });
+        this.clearButtons();
+        const remark = await ask(this, { placeholder: "A remark for the table (optional, Esc to skip)" });
+        return { type: "teamVote", approve, remark: remark || "" };
+      }
+      case "missionCard": {
+        this.instruct(p.canSabotage
+          ? "You are on the mission. Play your card in secret: success, or sabotage."
+          : "You are on the mission. As a loyal guest you can only play success.");
+        const card = await new Promise((resolve) => {
+          this.button(W - 180, PANEL_Y + PANEL_H - 14, "Success", () => resolve("success"));
+          this.button(W - 60, PANEL_Y + PANEL_H - 14, "Sabotage", () => resolve("sabotage"), p.canSabotage);
+        });
+        this.clearButtons();
+        return { type: "missionCard", card };
+      }
+      case "statement": {
+        this.clearMarkers();
+        this.highlight([this.me]);
+        this.instruct("Your turn to speak. Whom do you suspect, whom do you trust, and why?");
+        const text = await ask(this, { placeholder: "Your statement to the table", required: true });
+        return { type: "statement", text };
+      }
+      case "banishVote":
+      case "revote": {
+        this.clearMarkers();
+        this.highlight(p.candidates);
+        const [target] = await this.pickSeats(p.candidates, 1, p.type === "revote"
+          ? `The vote is tied. Choose between ${listOf(p.candidates)}.`
+          : "Vote to banish one guest. Click a seat, then confirm.");
+        const reason = await ask(this, { placeholder: "Your reason, for the record (optional, Esc to skip)" });
+        return { type: p.type, target, reason: reason || "" };
+      }
+      case "murder": {
+        this.clearMarkers();
+        this.status.setText("The Great Hall · the dead of night");
+        const leans = Object.entries(p.leans || {}).map(([id, t]) => `${id} names ${t}`).join("; ");
+        const [target] = await this.pickSeats(p.candidates, 1,
+          `One loyal guest dies before dawn. ${leans ? `Your fellows have chosen: ${leans}. ` : "The choice is yours alone. "}Name yours; the most named dies, a tie goes to lots.`);
+        return { type: "murder", target };
+      }
+      default:
+        throw new Error("unknown request " + p.type);
+    }
+  }
+
+  pickSeats(candidates, count, text) {
+    return new Promise((resolve) => {
+      const chosen = [];
+      const render = () => {
+        this.clearButtons();
+        for (const id of Object.keys(this.seats)) this.seats[id].ring.setVisible(chosen.includes(id));
+        for (const id of candidates) this.setMarker(id, chosen.includes(id) ? "●" : "○", chosen.includes(id) ? COLORS.bright : COLORS.dim);
+        this.instruct(`${text}  Chosen: ${listOf(chosen)}.`);
+        this.button(W - 60, PANEL_Y + PANEL_H - 14, "Confirm", () => { this.clearButtons(); this.clearMarkers(); resolve([...chosen]); }, chosen.length === count);
+        this.onSeatClick = (id) => {
+          if (!candidates.includes(id)) return;
+          const i = chosen.indexOf(id);
+          if (i >= 0) chosen.splice(i, 1);
+          else { if (count === 1) chosen.length = 0; if (chosen.length < count) chosen.push(id); }
+          render();
+        };
+      };
+      render();
+    });
+  }
+}

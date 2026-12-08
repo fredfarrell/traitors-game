@@ -1,0 +1,100 @@
+// Thin wrapper over the Anthropic SDK: one call, one JSON object back.
+// Every AI-player decision goes through askJson so the shape of the answer
+// is guaranteed by structured outputs and the caller never parses prose.
+
+import Anthropic from "@anthropic-ai/sdk";
+
+export const DEFAULT_MODEL = process.env.TRAITORS_MODEL || "claude-opus-5-5";
+
+// One effort level for every call. Changing effort between requests breaks
+// the prompt cache on the current models, so the per-question hints in
+// prompts.js are not used; set TRAITORS_EFFORT to change it for a whole run.
+export const EFFORT = process.env.TRAITORS_EFFORT || "medium";
+
+// How long cached prefixes live. A human game has gaps of minutes between
+// a guest's calls, so the default is an hour (written at 2x input price);
+// autoplay sets TRAITORS_CACHE_TTL=5m since its calls are seconds apart
+// (1.25x). Read at call time so scripts can set it after import.
+export const cacheTtl = () => (process.env.TRAITORS_CACHE_TTL === "5m" ? undefined : "1h");
+export const cacheControl = () => (cacheTtl() ? { type: "ephemeral", ttl: cacheTtl() } : { type: "ephemeral" });
+
+// US dollars per million tokens. Cache writes cost 2x input for the 1-hour
+// TTL and 1.25x for the 5-minute one. Unknown models fall back to Opus.
+export const PRICES = {
+  "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2 },
+  "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.2 },
+  "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01 },
+};
+
+export function estimateCost(usage, model = DEFAULT_MODEL) {
+  const key = Object.keys(PRICES).find((k) => (model || "").startsWith(k)) || "claude-opus-5-5";
+  const p = PRICES[key];
+  const cacheWrite = p.input * (cacheTtl() ? 2 : 1.25);
+  return (usage.input * p.input + usage.output * p.output + usage.cacheRead * p.cacheRead + usage.cacheWrite * cacheWrite) / 1e6;
+}
+
+export class LlmError extends Error {}
+
+// Server-side refusal fallbacks are a beta; if the account or SDK rejects the
+// parameter we drop it for the rest of the process rather than failing.
+let fallbacksOk = true;
+
+function usageOf(response) {
+  const u = response.usage || {};
+  return {
+    input: u.input_tokens || 0,
+    output: u.output_tokens || 0,
+    cacheRead: u.cache_read_input_tokens || 0,
+    cacheWrite: u.cache_creation_input_tokens || 0,
+  };
+}
+
+export async function askJson({ apiKey, model = DEFAULT_MODEL, system, messages, schema, maxTokens = 8000 }) {
+  if (process.env.TRAITORS_MOCK) throw new LlmError("mock mode: no API calls");
+  const client = new Anthropic(apiKey ? { apiKey } : {});
+  const base = {
+    model,
+    max_tokens: maxTokens,
+    // A guest's calls are minutes apart over a game that lasts an hour or
+    // so, which is the window where the 1-hour cache pays for itself.
+    system: [{ type: "text", text: system, cache_control: cacheControl() }],
+    messages,
+    output_config: { effort: EFFORT, format: { type: "json_schema", schema } },
+  };
+
+  let response;
+  if (fallbacksOk) {
+    try {
+      response = await client.beta.messages.create({ ...base, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" });
+    } catch (e) {
+      if (!(e instanceof Anthropic.BadRequestError)) throw e;
+      fallbacksOk = false;
+      console.warn("[llm] server-side fallbacks rejected, continuing without them:", e.message);
+      response = await client.messages.create(base);
+    }
+  } else {
+    response = await client.messages.create(base);
+  }
+
+  if (response.stop_reason === "refusal") {
+    // Classifier blocks and the model's own refusals both land here; the
+    // category (when present) says which, so keep it for the warning log.
+    const d = response.stop_details || {};
+    const why = [d.category && `category ${d.category}`, d.explanation, response.model && `model ${response.model}`].filter(Boolean).join("; ");
+    const err = new LlmError(`The model declined to answer${why ? ` (${why})` : ""}.`);
+    err.usage = usageOf(response); // still billed, so still counted
+    throw err;
+  }
+  if (response.stop_reason === "max_tokens") throw new LlmError("The answer ran out of tokens.");
+  const text = response.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+  let data;
+  try { data = JSON.parse(text); } catch { throw new LlmError("The model did not return valid JSON."); }
+  return { data, usage: usageOf(response) };
+}
+
+export function describeError(e) {
+  if (e instanceof Anthropic.AuthenticationError) return "no_api_key";
+  if (e instanceof Anthropic.RateLimitError) return "rate_limited";
+  if (e instanceof Anthropic.APIError) return `api_error_${e.status}`;
+  return e.message || String(e);
+}

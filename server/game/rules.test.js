@@ -1,0 +1,149 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as R from "./rules.js";
+
+const IDS = ["a", "b", "c", "d", "e", "f", "g", "h"];
+const fresh = (seed = 7) => R.newGame(IDS, {}, R.seededRng(seed));
+const allVotes = (s, val) => Object.fromEntries(R.alive(s).map((p) => [p.id, typeof val === "function" ? val(p) : val]));
+
+test("new game has the right roles and starts on day 1 morning", () => {
+  const s = fresh();
+  assert.equal(s.players.length, 8);
+  assert.equal(R.traitorsOf(s).length, 3);
+  assert.equal(s.phase, "morning");
+  assert.equal(s.day, 1);
+});
+
+test("team size follows the table and shrinks with banishments", () => {
+  const s = fresh();
+  assert.equal(R.teamSize(s), 3);
+  s.players[1].alive = false; s.players[2].alive = false;
+  assert.equal(R.teamSize(s), 2);
+});
+
+test("an approved mission with one sabotage fails and scores for traitors", () => {
+  const s = fresh();
+  R.endMorning(s);
+  const leader = R.leaderOf(s).id;
+  const traitor = R.traitorsOf(s).find((p) => p.id !== leader).id;
+  const third = IDS.find((id) => id !== leader && id !== traitor);
+  R.propose(s, [leader, traitor, third]);
+  R.voteTeam(s, allVotes(s, true));
+  assert.equal(s.phase, "mission");
+  const cards = { [leader]: "success", [traitor]: "sabotage", [third]: "success" };
+  R.playMission(s, cards);
+  assert.equal(s.score.traitor, 1);
+  assert.equal(s.missions[0].result, "fail");
+  assert.equal(s.phase, "roundTable");
+});
+
+test("loyal players cannot sabotage", () => {
+  const s = fresh();
+  R.endMorning(s);
+  const leader = R.leaderOf(s).id;
+  const loyal = s.players.filter((p) => p.role === "loyal" && p.id !== leader).map((p) => p.id);
+  R.propose(s, [leader, loyal[0], loyal[1]]);
+  R.voteTeam(s, allVotes(s, true));
+  assert.throws(() => R.playMission(s, { [leader]: "success", [loyal[0]]: "sabotage", [loyal[1]]: "success" }));
+});
+
+test("three rejections in a row lose the mission and rotate the leader", () => {
+  const s = fresh();
+  R.endMorning(s);
+  for (let i = 0; i < 3; i++) {
+    const leader = R.leaderOf(s).id;
+    const others = R.alive(s).filter((p) => p.id !== leader).slice(0, 2).map((p) => p.id);
+    R.propose(s, [leader, ...others]);
+    R.voteTeam(s, allVotes(s, false));
+  }
+  assert.equal(s.score.traitor, 1);
+  assert.equal(s.rejections, 0);
+  assert.equal(s.phase, "roundTable");
+});
+
+test("banishment by plurality; a tie goes to a revote without the accused", () => {
+  const s = fresh();
+  s.phase = "banishVote";
+  R.banish(s, allVotes(s, (p) => (p.id === "a" ? "b" : "a")));
+  assert.equal(R.player(s, "a").alive, false);
+  assert.equal(s.banished[0].role, R.player(s, "a").role);
+  s.phase = "banishVote";
+  // 7 left: b,c,d,e,f,g,h. Three on c, three on d, one on b => tie c/d.
+  R.banish(s, { b: "c", c: "d", d: "c", e: "d", f: "c", g: "d", h: "b" });
+  assert.equal(s.phase, "revote");
+  assert.deepEqual(s.revote.candidates, ["c", "d"]);
+  assert.equal(R.alive(s).length, 7);
+  // c and d do not vote; the other five pick between them.
+  assert.throws(() => R.revote(s, { b: "c", c: "d", d: "c", e: "d", f: "c", g: "d", h: "b" }));
+  R.revote(s, { b: "d", e: "d", f: "c", g: "d", h: "c" });
+  assert.equal(R.player(s, "d").alive, false);
+  assert.equal(s.banished[1].id, "d");
+  assert.equal(s.banished[1].revote.drawnByLot, false);
+  assert.equal(s.phase, "night");
+});
+
+test("a tied revote is settled by lot among the candidates", () => {
+  const s = fresh();
+  s.phase = "banishVote";
+  R.banish(s, { a: "b", b: "a", c: "a", d: "b", e: "c", f: "c", g: "d", h: "d" }, () => 0);
+  assert.equal(s.phase, "revote");
+  assert.deepEqual(s.revote.candidates, ["a", "b", "c", "d"]);
+  R.revote(s, { e: "a", f: "b", g: "c", h: "d" }, () => 0.99);
+  assert.equal(s.banished[0].id, "d");
+  assert.equal(s.banished[0].revote.drawnByLot, true);
+  assert.equal(R.alive(s).length, 7);
+});
+
+test("game ends when a side reaches three missions", () => {
+  const s = fresh();
+  s.phase = "banishVote";
+  s.score.loyal = 2;
+  s.phase = "morning";
+  R.endMorning(s);
+  const leader = R.leaderOf(s).id;
+  const others = R.alive(s).filter((p) => p.id !== leader).slice(0, 2).map((p) => p.id);
+  R.propose(s, [leader, ...others]);
+  R.voteTeam(s, allVotes(s, true));
+  R.playMission(s, Object.fromEntries([leader, ...others].map((id) => [id, "success"])));
+  assert.equal(s.winner, "loyal");
+  assert.equal(s.phase, "over");
+});
+
+test("murder: off by flag, not before the second night, loyal victims only, and never below four guests", () => {
+  const off = R.newGame(IDS, { murders: false }, R.seededRng(7));
+  off.day = 2; off.phase = "night";
+  assert.deepEqual(R.murderCandidates(off), []);
+
+  const s = fresh();
+  s.phase = "night";
+  assert.deepEqual(R.murderCandidates(s), []); // night 1
+  s.day = 2;
+  const loyal = s.players.filter((p) => p.role === "loyal").map((p) => p.id);
+  const traitor = R.traitorsOf(s)[0].id;
+  assert.deepEqual(R.murderCandidates(s), loyal);
+  assert.throws(() => R.murder(s, traitor));
+  s.leader = R.player(s, loyal[0]).seat;
+  R.murder(s, loyal[0]);
+  assert.equal(R.player(s, loyal[0]).alive, false);
+  assert.notEqual(R.leaderOf(s).id, loyal[0]);
+  assert.deepEqual(s.murdered, [{ day: 2, id: loyal[0] }]);
+  assert.equal(R.publicView(s).players.find((p) => p.id === loyal[0]).role, "loyal");
+  // four left: one more murder would leave three
+  for (const id of loyal.slice(1, 4)) R.player(s, id).alive = false;
+  assert.equal(R.alive(s).length, 4);
+  assert.deepEqual(R.murderCandidates(s), []);
+  // no traitors left: nobody to do it
+  const t = fresh();
+  t.day = 2; t.phase = "night";
+  for (const p of R.traitorsOf(t)) p.alive = false;
+  assert.deepEqual(R.murderCandidates(t), []);
+});
+
+test("public view hides living roles and shows banished ones", () => {
+  const s = fresh();
+  s.phase = "banishVote";
+  R.banish(s, allVotes(s, (p) => (p.id === "a" ? "b" : "a")));
+  const v = R.publicView(s);
+  assert.ok(v.players.filter((p) => p.alive).every((p) => p.role === null));
+  assert.equal(v.players.find((p) => p.id === "a").role, R.player(s, "a").role);
+});
