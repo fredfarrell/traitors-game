@@ -304,7 +304,7 @@ function storm(c, t, p, key) {
   return [{ x: 78, y: 74, r: 70 }, ...(flash ? [{ x: 100, y: 40, r: 170, rgb: "200,215,255", a: 1 }] : [])];
 }
 
-const VIGNETTES = [
+export const VIGNETTES = [
   { paint: reading, lines: ["$ reads a few pages before sleep.", "$ cannot put the book down. Or cannot sleep."] },
   { paint: bath, lines: ["$ soaks the day away.", "$ runs a bath and thinks it all over."] },
   { paint: tea, lines: ["$ takes a last cup of tea by the fire.", "$ sits up late by the hearth."] },
@@ -316,6 +316,34 @@ function shuffled(a) {
   const out = [...a];
   for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
   return out;
+}
+
+export const REEL_W = W, REEL_H = H;
+
+// Paint one vignette for guest `id` at time t onto a 200x120 2D context,
+// then light it: `l` is a scratch context of the same size for the light
+// map (a dim blue room, with a warm pool round each flame).
+export function paintVignette(c, l, vignette, id, t) {
+  const key = paletteKey(id);
+  c.globalCompositeOperation = "source-over";
+  const lights = vignette.paint(c, t, PALETTES[key], key);
+  l.globalCompositeOperation = "source-over";
+  l.fillStyle = "#525788";
+  l.fillRect(0, 0, W, H);
+  l.globalCompositeOperation = "lighter";
+  for (const s of lights) {
+    const r = s.r * (1 + 0.035 * Math.sin(t * 11 + s.x) + 0.02 * Math.sin(t * 23));
+    const grad = l.createRadialGradient(s.x, s.y, 2, s.x, s.y, r);
+    const rgb = s.rgb || "255,196,120";
+    grad.addColorStop(0, `rgba(${rgb},${s.a ?? 0.95})`);
+    grad.addColorStop(0.45, `rgba(${rgb},${(s.a ?? 0.95) * 0.45})`);
+    grad.addColorStop(1, `rgba(${rgb},0)`);
+    l.fillStyle = grad;
+    l.fillRect(0, 0, W, H);
+  }
+  c.globalCompositeOperation = "multiply";
+  c.drawImage(l.canvas, 0, 0);
+  c.globalCompositeOperation = "source-over";
 }
 
 // ---- the reel -------------------------------------------------------------
@@ -412,30 +440,8 @@ export class NightReel {
   paint() {
     if (this.stopped || this.index < 0) return;
     const shot = this.shots[this.index];
-    const key = paletteKey(shot.id);
     const t = (this.scene.time.now - this.t0) / 1000;
-    const c = this.ctx;
-    c.globalCompositeOperation = "source-over";
-    const lights = shot.v.paint(c, t, PALETTES[key], key);
-    // light map: a dim blue room, with a warm pool round each flame
-    const l = this.light;
-    l.globalCompositeOperation = "source-over";
-    l.fillStyle = "#525788";
-    l.fillRect(0, 0, W, H);
-    l.globalCompositeOperation = "lighter";
-    for (const s of lights) {
-      const r = s.r * (1 + 0.035 * Math.sin(t * 11 + s.x) + 0.02 * Math.sin(t * 23));
-      const grad = l.createRadialGradient(s.x, s.y, 2, s.x, s.y, r);
-      const rgb = s.rgb || "255,196,120";
-      grad.addColorStop(0, `rgba(${rgb},${s.a ?? 0.95})`);
-      grad.addColorStop(0.45, `rgba(${rgb},${(s.a ?? 0.95) * 0.45})`);
-      grad.addColorStop(1, `rgba(${rgb},0)`);
-      l.fillStyle = grad;
-      l.fillRect(0, 0, W, H);
-    }
-    c.globalCompositeOperation = "multiply";
-    c.drawImage(this.lightCanvas, 0, 0);
-    c.globalCompositeOperation = "source-over";
+    paintVignette(this.ctx, this.light, shot.v, shot.id, t);
     this.canvas.refresh();
   }
 

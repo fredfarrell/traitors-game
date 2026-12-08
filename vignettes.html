@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Night vignettes</title>
+  <style>
+    body { margin: 0; background: #0d0d12; color: #e8e4da; font-family: monospace; }
+    main { max-width: 1280px; margin: 0 auto; padding: 20px 16px 40px; }
+    h1 { font-size: 18px; color: #b08d57; margin: 0 0 4px; }
+    p { color: #8a90a2; font-size: 13px; margin: 0 0 16px; }
+    .guests { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+    button { font: inherit; font-size: 14px; color: #e8e4da; background: #2a2f3f; border: 1px solid #3a4054; padding: 6px 12px; cursor: pointer; }
+    button.on { background: #b08d57; color: #0d0d12; border-color: #b08d57; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 600px), 1fr)); gap: 20px; }
+    figure { margin: 0; }
+    canvas { width: 100%; aspect-ratio: 200 / 120; image-rendering: pixelated; border: 2px solid #b08d57; background: #000; display: block; }
+    figcaption { font-style: italic; font-size: 14px; padding: 8px 2px 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Night vignettes</h1>
+    <p>The five bedtime scenes from the night reel, all running at once. Pick a guest to see them in each scene. The storm's lightning strikes every seven or eight seconds.</p>
+    <div class="guests" id="guests"></div>
+    <div class="grid" id="grid"></div>
+  </main>
+  <script type="module">
+    import { VIGNETTES, REEL_W, REEL_H, paintVignette } from "/src/night.js";
+
+    const GUESTS = ["Agnes", "Bram", "Cora", "Dougal", "Elspeth", "Fergus", "Greer"];
+    let guest = "Agnes";
+    const light = Object.assign(document.createElement("canvas"), { width: REEL_W, height: REEL_H }).getContext("2d");
+
+    const bar = document.getElementById("guests");
+    for (const g of GUESTS) {
+      const b = document.createElement("button");
+      b.textContent = g;
+      b.onclick = () => { guest = g; refresh(); };
+      bar.append(b);
+    }
+
+    const grid = document.getElementById("grid");
+    const views = VIGNETTES.map((v) => {
+      const fig = document.createElement("figure");
+      const canvas = Object.assign(document.createElement("canvas"), { width: REEL_W, height: REEL_H });
+      const cap = document.createElement("figcaption");
+      fig.append(canvas, cap);
+      grid.append(fig);
+      return { v, ctx: canvas.getContext("2d"), cap };
+    });
+
+    function refresh() {
+      for (const b of bar.children) b.classList.toggle("on", b.textContent === guest);
+      for (const w of views) w.cap.textContent = w.v.lines[0].replace("$", guest);
+    }
+    refresh();
+
+    const t0 = performance.now();
+    setInterval(() => {
+      const t = (performance.now() - t0) / 1000;
+      for (const w of views) paintVignette(w.ctx, light, w.v, guest, t);
+    }, 110);
+  </script>
+</body>
+</html>
