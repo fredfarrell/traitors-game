@@ -60,6 +60,7 @@ export class GameSession {
     s.conclaves = [];  // { day, members, lines }
     s.overheard = [];  // lines the human caught: { day, chat, line, place, speaker, to, text }
     s.humanGrid = {};  // the human's own suspicion scores, kept with the game
+    s.seed = Math.floor(rng() * 2147483647); // for anything the client wants to keep consistent within a game (the night reel)
     s.emit({ type: "day", day: 1, alive: ids });
     s.pending = { type: "morning" };
     return s;
@@ -77,10 +78,10 @@ export class GameSession {
   }
 
   toJSON() {
-    const { castle, model, humanId, allAi, state, events, pending, partial, tableTurn, usage, warnings, mornings, conclaves, overheard, humanGrid } = this;
+    const { castle, model, humanId, allAi, state, events, pending, partial, tableTurn, usage, warnings, mornings, conclaves, overheard, humanGrid, seed } = this;
     const ai = {};
     for (const [id, a] of Object.entries(this.ai)) ai[id] = a.toJSON();
-    return { castle, model, humanId, allAi, state, events, pending, partial, tableTurn, usage, warnings, mornings, conclaves, overheard, humanGrid, ai };
+    return { castle, model, humanId, allAi, state, events, pending, partial, tableTurn, usage, warnings, mornings, conclaves, overheard, humanGrid, seed, ai };
   }
 
   // ---- helpers ------------------------------------------------------------
@@ -136,6 +137,7 @@ export class GameSession {
       whispers: this.overheard,
       conclaves: me.role === "traitor" ? this.conclaves : [],
       grid: this.humanGrid,
+      seed: this.seed ?? 0,
     };
   }
 

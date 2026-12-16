@@ -312,9 +312,26 @@ export const VIGNETTES = [
   { paint: storm, lines: ["$ watches the storm come in over the loch.", "$ stands a long while at the window."] },
 ];
 
-function shuffled(a) {
+function shuffled(a, rand = Math.random) {
   const out = [...a];
-  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+  return out;
+}
+
+function seededRandom(seed) {
+  let s = (seed >>> 0) || 1;
+  return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+}
+
+// Which bedtime scene each guest keeps for the whole game: a fixed, seeded
+// deal across every seat, so Greer is at the window every night whoever
+// is still alive. Exported for the preview page and tests.
+export function sceneFor(snap) {
+  const rand = seededRandom(snap.seed || 0);
+  const seats = [...snap.view.players].sort((a, b) => a.seat - b.seat);
+  const deal = shuffled(VIGNETTES, rand);
+  const out = {};
+  seats.forEach((p, i) => { out[p.id] = deal[i % deal.length]; });
   return out;
 }
 
@@ -373,10 +390,11 @@ export class NightReel {
 
     this.buildSummary(snap, add);
 
-    // who we look in on: every living guest but you, in a random order
+    // who we look in on: every living guest but you, in a random order,
+    // each in the scene they keep all game
     const guests = shuffled(snap.view.players.filter((p) => p.alive && p.id !== snap.me.id).map((p) => p.id));
-    const scenes = shuffled(VIGNETTES);
-    this.shots = guests.map((id, i) => ({ id, v: scenes[i % scenes.length] }));
+    const scenes = sceneFor(snap);
+    this.shots = guests.map((id) => ({ id, v: scenes[id] }));
     this.index = -1;
     this.stopped = false;
     if (this.shots.length) {
