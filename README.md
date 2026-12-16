@@ -21,7 +21,8 @@ in the browser console and reload. For a production build: `npm run build`
 then `npm start` and open http://localhost:5300.
 
 Controls: arrows or WASD to move, E to talk or ring the bell, J for the
-journal (Tab turns its pages), space to skip ahead at the table. Esc steps
+journal (Tab turns its pages). At the table nothing moves on until you
+press space or enter (or click), including the end of the night. Esc steps
 out of a conversation.
 
 ## Playing
@@ -33,7 +34,10 @@ out of a conversation.
   guests know that voices carry, so traitors keep their plans for the
   conclave. When ready, ring the bell in the Great Hall.
 - Mission: the leader proposes a team, everyone votes, the team plays
-  success or sabotage cards in secret. One sabotage fails the mission.
+  success or sabotage cards in secret. One sabotage fails the mission. A
+  rejected proposal passes the lead on; if three proposals in a row are
+  rejected the castle has failed to agree and the traitors win outright
+  (`TRAITORS_REJECTIONS_WIN=0` makes it a failed mission instead).
 - Round table: everyone speaks in turn, then votes. Most votes is banished
   and their role revealed. Ties go to a revote between the tied guests,
   then lots.

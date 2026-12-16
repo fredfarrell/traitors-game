@@ -312,5 +312,7 @@ murders are still possible tells the table every traitor is gone.
    host) rather than Velmaris, so the two games do not collide. Could be
    the same world with a different cast if preferred.
 5. Human role: random from M4, loyal before that.
-6. Vote-rejection limit: three in a row = a failed mission (Avalon uses
-   five, too slow for a six-day game).
+6. Vote-rejection limit: three in a row. Was a failed mission; since
+   2026-12-16 an outright traitor win (`rejectionsWin`), after a playtest
+   where a human traitor got two rejections on day 3 and the table only
+   agreed on the third proposal.

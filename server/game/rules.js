@@ -6,14 +6,16 @@
 // Day structure (see PLAN.md):
 //   morning -> proposal -> teamVote -> (mission | back to proposal)
 //   -> roundTable -> banishVote -> night (-> murder) -> next day
-// The game ends only on missions: first side to config.missionsToWin.
+// The game ends on missions (first side to config.missionsToWin) or, with
+// rejectionsWin, when a day's third team proposal in a row is rejected.
 // The murdered are always loyal, so their role is public like the banished.
 
 export const DEFAULT_CONFIG = {
   players: 8,
   traitors: 3,
   missionsToWin: 3,
-  maxRejections: 3,          // the Nth consecutive rejection fails the mission
+  maxRejections: 3,          // the Nth consecutive rejection ends the mission...
+  rejectionsWin: true,       // ...as an outright traitor win (false: it counts as a failed mission)
   teamSizes: { 8: 3, 7: 3, 6: 2, 5: 2, 4: 2, 3: 2, 2: 1 },
   revealOnBanish: true,
   murders: true,             // at night the traitors kill one loyal guest (set false to play without)
@@ -115,7 +117,13 @@ export function voteTeam(s, votes) {
     s.rejections += 1;
     const failedByRejection = s.rejections >= s.config.maxRejections;
     s.missions.push({ day: s.day, leader: s.proposal.leader, team: s.proposal.team, votes: record, result: failedByRejection ? "rejected" : null, rejected: true, sabotages: 0, cards: null });
-    if (failedByRejection) {
+    if (failedByRejection && s.config.rejectionsWin) {
+      s.rejections = 0;
+      s.proposal = null;
+      s.winner = "traitor";
+      s.phase = "over";
+      s.log.push(`${s.config.maxRejections} rejections in a row: the castle cannot agree a team. The traitors win.`);
+    } else if (failedByRejection) {
       s.rejections = 0;
       s.score.traitor += 1;
       s.log.push(`${s.config.maxRejections} rejections in a row: the mission is lost.`);

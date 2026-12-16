@@ -15,7 +15,9 @@ export function narrateEvent(e) {
       const remarks = e.order.filter((id) => e.remarks[id]).map((id) => `${id}: "${e.remarks[id]}"`);
       return `Team vote. For: ${list(ayes)}. Against: ${list(nays)}. ${e.approved ? "Approved." : "Rejected."}`
         + (remarks.length ? "\n  " + remarks.join("\n  ") : "")
-        + (e.thirdRejection ? "\nThree rejections in a row: the mission is forfeit and counts as a failure." : "");
+        + (e.thirdRejection ? (e.forfeit === "fail"
+          ? "\nThree rejections in a row: the mission is forfeit and counts as a failure."
+          : "\nThree rejections in a row: the castle cannot agree a team. The traitors win.") : "");
     }
     case "mission":
       return e.result === "fail"

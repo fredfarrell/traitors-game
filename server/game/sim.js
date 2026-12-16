@@ -1,7 +1,7 @@
 // Balance simulator. Usage:
 //   node server/game/sim.js [games=2000] [loyalBot=heuristic] [traitorBot=heuristic] [key=value ...]
-// Keys: players, traitors, missionsToWin, maxRejections, murders (0/1),
-//       murderMinGuests, lieLow,
+// Keys: players, traitors, missionsToWin, maxRejections, rejectionsWin (0/1),
+//       murders (0/1), murderFirstNight, murderMinGuests, lieLow,
 //       traitorCoverApprove, seed, show (print one full game log)
 // Example: node server/game/sim.js 5000 heuristic heuristic players=7 traitors=2
 
@@ -53,7 +53,7 @@ export function report(st, label) {
   console.log(`days: mean ${mean(st.days).toFixed(2)}   ${hist(st.days)}`);
   console.log(`traitors caught by end: mean ${mean(st.traitorsCaught).toFixed(2)}   ${hist(st.traitorsCaught)}`);
   console.log(`loyal banished by end:  mean ${mean(st.loyalBanished).toFixed(2)}   ${hist(st.loyalBanished)}`);
-  console.log(`missions lost to 3 rejections: ${(st.rejectionFails / st.games).toFixed(2)} per game`);
+  console.log(`missions ended by 3 rejections: ${(st.rejectionFails / st.games).toFixed(2)} per game`);
   console.log(`murders: mean ${mean(st.murders).toFixed(2)}   ${hist(st.murders)}`);
   console.log(`human (seat 0) out before the end: banished ${pct(st.humanBanished)}, murdered ${pct(st.humanMurdered)}`);
   const scores = Object.entries(st.endScores).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}:${pct(v)}`).join("  ");
@@ -77,7 +77,7 @@ if (process.argv[1] && process.argv[1].replace(/\\/g, "/").endsWith("server/game
     else if (/^team\d+$/.test(k)) {
       // team8=2 overrides the team size when 8 players remain
       config.teamSizes = { ...(config.teamSizes || DEFAULT_CONFIG.teamSizes), [k.slice(4)]: Number(v) };
-    } else if (k === "murders") config.murders = !/^(0|false|off|no)$/i.test(v);
+    } else if (k === "murders" || k === "rejectionsWin") config[k] = !/^(0|false|off|no)$/i.test(v);
     else config[k] = Number(v);
   }
   const st = simulate({ games, loyalBot, traitorBot, config, options, seed });

@@ -13,10 +13,11 @@ import { cacheControl } from "./llm.js";
 export function rulesSummary(cfg) {
   return [
     `There are ${cfg.players} guests. ${cfg.traitors} of them are traitors, secretly working together; the rest are loyal and do not know who is who.`,
-    "Each day: a rotating leader proposes a mission team; everyone votes approve or reject in public; three rejections in a row forfeit the mission (it counts as a failure).",
+    `Each day: a rotating leader proposes a mission team; everyone votes approve or reject in public. A rejected proposal passes the lead to the next guest. ${cfg.rejectionsWin ? `If ${cfg.maxRejections} proposals in a row are rejected, the castle has failed to agree and the traitors win the game outright.` : `${cfg.maxRejections} rejections in a row forfeit the mission (it counts as a failure).`}`,
     "An approved team plays cards in secret: loyal players must play SUCCESS; a traitor may play SUCCESS or SABOTAGE. A single sabotage fails the mission. The number of sabotage cards is revealed, not who played them.",
     `First side to ${cfg.missionsToWin} mission results wins: ${cfg.missionsToWin} successes for the loyal, ${cfg.missionsToWin} failures for the traitors. Nothing else ends the game.`,
     "After every mission, the round table: each guest speaks once in turn, then everyone votes in public to banish one guest. Most votes is banished and their true role is revealed to all. A tie goes to a revote between the tied guests (who do not vote); a second tie is settled by lot.",
+    "One guest is banished every day without exception. There is no way to banish nobody and no abstaining: 'nothing worth a banishment tonight' is not a position, because someone will still go, chosen by whoever did think about it.",
     "Banishment does not end the game. A banished guest is simply gone. Team sizes shrink as guests leave.",
     "Each morning guests talk in pairs about the castle. Those talks are meant to be private, but voices carry in an old house: a guest passing by may catch a line, and anything said can be repeated at the table. Each night every guest reflects alone on the day, and the traitors meet in secret to plan; that meeting alone is truly safe from other ears.",
     ...(cfg.murders ? [murderRule(cfg)] : []),
@@ -33,7 +34,8 @@ const tacticsLoyal = (cfg) => [
   "You are LOYAL. You win when three missions succeed. You cannot sabotage.",
   "Trust the record over charm: who was on failed missions, who approved them, who voted to keep suspects in.",
   "A guest who was on a failed mission is a suspect until explained.",
-  "The team vote is yours to use. Rejecting a proposal is an ordinary move, not a tell: vote against any team you would not have picked yourself, and say why. Only the third rejection in a row costs anything.",
+  "The team vote is yours to use. Rejecting a proposal is an ordinary move, not a tell: vote against any team you would not have picked yourself, and say why."
+    + (cfg.rejectionsWin ? ` But count the rejections: the ${cfg.maxRejections}rd in a row hands the traitors the whole game, so never let it come to that.` : " Only the third rejection in a row costs anything."),
   "Say what you think at the table; silence helps the traitors. Banish the guest the evidence points at, not the one who annoyed you.",
   ...(cfg.murders ? ["A murder is evidence too. The traitors chose that guest: ask whom the victim suspected, whom the victim was trusted beside, and who is safer for the silence."] : []),
   "You may make deals and share suspicions privately, and you may be lied to.",
@@ -44,7 +46,8 @@ const tacticsTraitor = (fellows, cfg) => [
   "You win when three missions fail. You lose if three missions succeed. Failed missions are the only thing that wins; staying alive matters only because it keeps you able to fail them.",
   "The loyal need just three successes, so every mission you let pass is a third of the game given away, and seats are scarce: once a few guests have walked clean the table sends them again and you may never be picked a second time. When you are on a team, sabotage. Playing success to bank trust is almost always a mistake, because the trust is rarely spent before the game is over. If another traitor is on the same team, only the one earlier in seat order sabotages, so the fail count stays at one.",
   "Blame is a price worth paying. A failed mission still counts if you are banished for it that evening, and your fellows play on. Think about where the blame will land so that you have your story ready, not to talk yourself out of the sabotage. Once the loyal have two successes, fail every mission you can reach, whatever it costs you.",
-  "Get traitors onto teams. As leader, propose a team with exactly one traitor on it that looks clean. Vote against teams with no traitor on them when you can do so in company or with a reason you can say aloud; three rejections in a row are a failed mission.",
+  "Get traitors onto teams. As leader, propose a team with exactly one traitor on it that looks clean. Vote against teams with no traitor on them when you can do so in company or with a reason you can say aloud."
+    + (cfg.rejectionsWin ? ` Rejections are a weapon: ${cfg.maxRejections} in a row and you win on the spot, so when two proposals have already fallen, reject the third whatever it costs you.` : " Three rejections in a row are a failed mission."),
   "Never reveal or hint at who the traitors are. Deny everything calmly. Do not defend a fellow traitor so hard that you sink with them.",
   "The conclave at night is the only safe place to speak as a traitor. Anywhere else in the castle, even alone with a fellow traitor, talk exactly as a loyal guest would: no plans, no shared secrets, no word that would give either of you away if a third guest were standing behind the door.",
   "Steer suspicion onto loyal guests who already look suspicious. Vote with the majority at the round table when it costs you nothing.",
@@ -187,14 +190,18 @@ export const QUESTIONS = {
   propose: ({ size, candidates }) =>
     `[NOW] You are today's leader. Choose a mission team of exactly ${size} from the living guests (you may include yourself): ${candidates.join(", ")}. Answer with team, reason (the one or two sentences you say to the table when you announce it) and, if you like, a note.`,
 
-  teamVote: ({ leader, team, rejections, maxRejections }) =>
-    `[NOW] ${leader} has proposed the team: ${team.join(", ")}. Proposals rejected so far today: ${rejections}${rejections >= maxRejections - 1 ? " (one more rejection forfeits the mission as a failure)" : ` (the ${maxRejections}rd rejection in a row would forfeit the mission)`}. Do you approve this team? Answer with approve and a short remark (or an empty remark if you have nothing to add).`,
+  teamVote: ({ leader, team, rejections, maxRejections, rejectionsWin }) =>
+    `[NOW] ${leader} has proposed the team: ${team.join(", ")}. Proposals rejected so far today: ${rejections}`
+    + (rejections >= maxRejections - 1
+      ? (rejectionsWin ? " (one more rejection and the traitors win the game)" : " (one more rejection forfeits the mission as a failure)")
+      : ` (the ${maxRejections}rd rejection in a row would ${rejectionsWin ? "hand the traitors the game" : "forfeit the mission"})`)
+    + ". Do you approve this team? Answer with approve and a short remark (or an empty remark if you have nothing to add).",
 
   missionCard: ({ team }) =>
     `[NOW] You are on the mission with ${team.join(", ")}. Play your card in secret. Answer with card (success or sabotage) and, if you like, a note about why.`,
 
   statement: ({ names, spoken }) =>
-    `[NOW] The round table. ${spoken.length ? `So far ${spoken.join(", ")} ha${spoken.length === 1 ? "s" : "ve"} spoken (see the record).` : "You speak first."} It is your turn. Answer with statement (what you make of today, whom you suspect and why, or whom you defend; one to five sentences), a note if anything is worth keeping, and suspicion for each of: ${names.join(", ")}.`,
+    `[NOW] The round table. ${spoken.length ? `So far ${spoken.join(", ")} ha${spoken.length === 1 ? "s" : "ve"} spoken (see the record).` : "You speak first."} It is your turn. Someone will be banished tonight whatever is said, so say whom it should be and why, or whom you defend. Answer with statement (one to five sentences), a note if anything is worth keeping, and suspicion for each of: ${names.join(", ")}.`,
 
   banishVote: ({ candidates, revote }) =>
     (revote

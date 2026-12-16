@@ -47,8 +47,7 @@ test("loyal players cannot sabotage", () => {
   assert.throws(() => R.playMission(s, { [leader]: "success", [loyal[0]]: "sabotage", [loyal[1]]: "success" }));
 });
 
-test("three rejections in a row lose the mission and rotate the leader", () => {
-  const s = fresh();
+const rejectThrice = (s) => {
   R.endMorning(s);
   for (let i = 0; i < 3; i++) {
     const leader = R.leaderOf(s).id;
@@ -56,6 +55,20 @@ test("three rejections in a row lose the mission and rotate the leader", () => {
     R.propose(s, [leader, ...others]);
     R.voteTeam(s, allVotes(s, false));
   }
+};
+
+test("three rejections in a row hand the traitors the game", () => {
+  const s = fresh();
+  rejectThrice(s);
+  assert.equal(s.winner, "traitor");
+  assert.equal(s.phase, "over");
+  assert.equal(s.score.traitor, 0);
+});
+
+test("with rejectionsWin off, three rejections lose the mission and rotate the leader", () => {
+  const s = R.newGame(IDS, { rejectionsWin: false }, R.seededRng(7));
+  rejectThrice(s);
+  assert.equal(s.winner, null);
   assert.equal(s.score.traitor, 1);
   assert.equal(s.rejections, 0);
   assert.equal(s.phase, "roundTable");

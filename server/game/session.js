@@ -20,10 +20,14 @@ const MOCK_LINES = ["Did you sleep, $? I did not.", "Not a wink. That vote sat b
 // Rule switches from the environment (.env or the shell), applied to new games:
 //   TRAITORS_MURDERS=0             play without night murders
 //   TRAITORS_MURDER_FIRST_NIGHT=1  murders start on this night (default 2)
+//   TRAITORS_REJECTIONS_WIN=0      a third rejection fails the mission instead of ending the game
 export function envConfig() {
   const c = {};
+  const off = (v) => !/^(0|false|off|no)$/i.test(v.trim());
   const m = process.env.TRAITORS_MURDERS;
-  if (m) c.murders = !/^(0|false|off|no)$/i.test(m.trim());
+  if (m) c.murders = off(m);
+  const rw = process.env.TRAITORS_REJECTIONS_WIN;
+  if (rw) c.rejectionsWin = off(rw);
   const first = Number(process.env.TRAITORS_MURDER_FIRST_NIGHT);
   if (first >= 1) c.murderFirstNight = Math.round(first);
   return c;
@@ -379,7 +383,8 @@ export class GameSession {
         R.voteTeam(s, tv.votes);
         const approved = s.phase === "mission";
         const thirdRejection = !approved && s.rejections === 0;
-        this.emit({ type: "teamVote", order, votes: tv.votes, remarks: tv.remarks, approved, thirdRejection, team, leader, score: { ...s.score } });
+        const forfeit = s.config.rejectionsWin ? "win" : "fail";
+        this.emit({ type: "teamVote", order, votes: tv.votes, remarks: tv.remarks, approved, thirdRejection, forfeit, team, leader, score: { ...s.score } });
         this.partial = {};
         if (!this.checkOver() && s.phase === "roundTable") { this.tableTurn = 0; this.emit({ type: "roundTable" }); }
         return;

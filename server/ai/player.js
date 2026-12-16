@@ -81,7 +81,7 @@ export class AiPlayer {
   async voteTeam(ctx, session) {
     try {
       const data = await this.ask("teamVote", {
-        leader: ctx.leader, team: ctx.team, rejections: ctx.view.rejections, maxRejections: ctx.view.config.maxRejections,
+        leader: ctx.leader, team: ctx.team, rejections: ctx.view.rejections, maxRejections: ctx.view.config.maxRejections, rejectionsWin: !!ctx.view.config.rejectionsWin,
       }, session);
       this.absorb(data, session.state.day);
       return { approve: !!data.approve, remark: (data.remark || "").trim() };
