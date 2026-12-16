@@ -10,9 +10,10 @@ import { hudText } from "./CastleScene.js";
 import { NightReel, TurretView } from "../night.js";
 
 const W = 960;
-const CX = 480, CY = 222, RX = 280, RY = 92;
+const CX = 400, CY = 212, RX = 280, RY = 92; // left of centre for the mission board; high enough that the bottom seat's tag clears the panel
 const PANEL_Y = 410;
 const PANEL_H = 210;
+const BOARD_X = 792, BOARD_Y = 72, BOARD_W = 156, BOARD_H = 326;
 
 export default class TableScene extends Phaser.Scene {
   constructor() { super("table"); }
@@ -61,6 +62,13 @@ export default class TableScene extends Phaser.Scene {
     this.status = { setText: (t) => this.game.events.emit("ui:room", t) };
     this.cards = [];
 
+    // the mission board, down the right-hand side
+    const board = this.add.graphics();
+    board.fillStyle(COLORS.panel, 0.9).fillRect(BOARD_X, BOARD_Y, BOARD_W, BOARD_H);
+    board.lineStyle(1, 0xb08d57, 1).strokeRect(BOARD_X, BOARD_Y, BOARD_W, BOARD_H);
+    this.boardTexts = [];
+    this.refreshBoard();
+
     // message panel
     const panel = this.add.graphics();
     panel.fillStyle(COLORS.panel, 0.95).fillRect(20, PANEL_Y, W - 40, PANEL_H);
@@ -95,6 +103,8 @@ export default class TableScene extends Phaser.Scene {
         this.registry.set("shownSeq", e.seq);
         const next = await this.show(e);
         if (!this.scene.isActive("table")) return;
+        this.refreshBoard();
+        this.registry.set("hud", { text: hudText(this.snap) });
         if (next) { this.registry.set("busy", false); this.scene.start(next); return; }
       }
       if (snap.view.phase === "over") { this.registry.set("busy", false); this.scene.start("gameover"); return; }
@@ -227,6 +237,83 @@ export default class TableScene extends Phaser.Scene {
   }
 
   clearCards() { for (const c of this.cards) c.destroy(); this.cards = []; }
+
+  // ---- the mission board ----------------------------------------------------
+
+  // What the board may show: only what has been played out on screen so far,
+  // folded from the shown events (the snapshot's view runs ahead of the
+  // dialogue and would give away a mission's result or a banishment early).
+  boardModel() {
+    const m = { day: 1, score: { loyal: 0, traitor: 0 }, missions: [], gone: [], play: null, over: false };
+    for (const e of this.snap.events) {
+      if (e.seq > this.shownSeq) break;
+      switch (e.type) {
+        case "day": m.day = e.day; m.play = null; break;
+        case "leader": m.play = { leader: e.leader, rejected: 0, team: null }; break;
+        case "propose": m.play = { rejected: 0, ...(m.play || {}), leader: e.leader, team: null }; break;
+        case "teamVote":
+          m.play ||= { leader: e.leader, rejected: 0, team: null };
+          if (e.approved) m.play.team = e.team;
+          else {
+            m.play.rejected += 1;
+            if (e.thirdRejection) { m.missions.push({ day: m.day, result: "rejected" }); m.play = null; }
+          }
+          if (e.score) m.score = { ...e.score };
+          break;
+        case "mission": m.missions.push({ day: m.day, team: e.team, result: e.result, sabotages: e.sabotages }); m.score = { ...e.score }; m.play = null; break;
+        case "banished": m.gone.push({ line: `D${m.day}  ${e.id} · ${e.role}`, bad: e.role === "traitor" }); break;
+        case "murder": m.gone.push({ line: `N${m.day}  ${e.id} · murdered`, bad: false }); break;
+        case "over": m.over = true; break;
+        default: break;
+      }
+    }
+    return m;
+  }
+
+  // Every mission so far (team, result), the one in play and who has gone,
+  // so the table can be read without opening the journal.
+  refreshBoard() {
+    for (const t of this.boardTexts) t.destroy();
+    this.boardTexts = [];
+    const v = this.boardModel();
+    const X = BOARD_X + 8, maxY = BOARD_Y + BOARD_H - 14;
+    const text = (y, str, color, extra = {}) => {
+      const t = this.add.text(X, y, str, { fontFamily: FONT, fontSize: "11px", color, wordWrap: { width: BOARD_W - 16 }, lineSpacing: 2, ...extra });
+      this.boardTexts.push(t);
+      return t;
+    };
+    text(BOARD_Y + 8, "MISSIONS", COLORS.gold, { fontStyle: "bold", fontSize: "12px" });
+    text(BOARD_Y + 24, `loyal ${v.score.loyal} · traitors ${v.score.traitor}`, COLORS.dim, { fontSize: "10px", wordWrap: { width: 300 } });
+    let y = BOARD_Y + 44;
+    const done = v.missions;
+    done.forEach((m, i) => {
+      if (y > maxY - 30) return;
+      const forfeit = m.result === "rejected";
+      const head = text(y, `${i + 1}  Day ${m.day}`, COLORS.text, { fontStyle: "bold" });
+      y += head.height + 1;
+      if (!forfeit) { const t = text(y, m.team.join(", "), COLORS.dim); y += t.height + 1; }
+      const r = text(y, m.result === "success" ? "SUCCESS" : forfeit ? "FORFEIT · 3 rejections" : `FAILED · ${m.sabotages} sabotage${m.sabotages === 1 ? "" : "s"}`,
+        m.result === "success" ? COLORS.good : COLORS.bad, { fontStyle: "bold" });
+      y += r.height + 8;
+    });
+    if (v.play && !v.over && y < maxY - 30) {
+      const head = text(y, `${done.length + 1}  Day ${v.day}  · in play`, COLORS.text, { fontStyle: "bold" });
+      y += head.height + 1;
+      const p = v.play;
+      const t = text(y, p.team ? `${p.team.join(", ")} on the mission` : `${p.leader} leads` + (p.rejected ? ` · ${p.rejected} rejected` : ""), COLORS.dim);
+      y += t.height + 8;
+    }
+    const gone = v.gone;
+    if (gone.length && y < maxY - 30) {
+      text(y + 2, "GONE", COLORS.gold, { fontStyle: "bold", fontSize: "11px" });
+      y += 18;
+      for (const o of gone) {
+        if (y > maxY - 10) break;
+        const t = text(y, o.line, o.bad ? COLORS.bad : COLORS.dim, { fontSize: "10px" });
+        y += t.height + 2;
+      }
+    }
+  }
 
   // ---- showing events ------------------------------------------------------
 
