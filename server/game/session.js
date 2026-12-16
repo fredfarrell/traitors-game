@@ -15,6 +15,7 @@ export const AI_NAMES = ["Agnes", "Bram", "Cora", "Dougal", "Elspeth", "Fergus",
 export const CASTLE = "Glenmorrow Castle";
 // Rooms where guests pair off in the morning (names match src/map.js).
 export const CHAT_ROOMS = ["Library", "Drawing Room", "Long Gallery", "Kitchens", "Chapel", "Armoury", "Guest Wing", "Garden"];
+const CONCLAVE_TURNS = 5; // lines a human traitor may speak at one conclave (each is answered by every fellow)
 const MOCK_LINES = ["Did you sleep, $? I did not.", "Not a wink. That vote sat badly with me.", "Keep your eyes on the ones who talk least.", "I will. And you keep yours on the ones who talk most."];
 
 // Rule switches from the environment (.env or the shell), applied to new games:
@@ -244,9 +245,11 @@ export class GameSession {
 
   // ---- the night ---------------------------------------------------------------
 
-  // Everyone sleeps on it; the traitors meet. The loyal guests' reflections
-  // run alongside the conclave so the night is no longer than it must be.
-  async nightfall() {
+  // Everyone sleeps on it; the AI traitors meet among themselves unless the
+  // human is to join them in the turret (then the conclave is run turn by
+  // turn from the night step). The loyal guests' reflections run alongside
+  // so the night is no longer than it must be.
+  async nightfall(withConclave = true) {
     const living = this.talkers();
     const names = (id) => this.aliveIds().filter((x) => x !== id);
     const traitors = living.filter((a) => a.role === "traitor");
@@ -255,9 +258,57 @@ export class GameSession {
       Promise.all(loyal.map((a) => a.dream(this, names(a.id)))),
       (async () => {
         await Promise.all(traitors.map((a) => a.dream(this, names(a.id))));
-        if (traitors.length >= 2 && !this.conclaves.some((c) => c.day === this.state.day)) await this.conclave(traitors);
+        if (withConclave && traitors.length >= 2 && !this.conclaves.some((c) => c.day === this.state.day)) await this.conclave(traitors);
       })(),
     ]);
+  }
+
+  // A human traitor with at least one AI fellow still in the castle climbs
+  // to the turret and takes part in the conclave by typed lines.
+  humanConclave() {
+    return !this.standIn && this.humanAlive() && this.human.role === "traitor"
+      && this.talkers().some((a) => a.role === "traitor");
+  }
+
+  // One pass of the turret conclave. The fellows open; every line the human
+  // types (recorded by act(), up to CONCLAVE_TURNS of them) gets an answer
+  // from each fellow; when the human retires each fellow has a last word and
+  // the meeting is filed in the fellows' notebooks and the human's journal.
+  // Returns true once the meeting is over, false while the human is wanted.
+  async humanConclaveStep() {
+    const s = this.state, day = s.day, human = this.humanId;
+    const fellows = this.talkers().filter((a) => a.role === "traitor");
+    const ids = fellows.map((m) => m.id);
+    const murder = R.murderCandidates(s);
+    const c = (this.partial.conclave ||= { day, lines: [], turns: 0, said: null, opened: false, closed: false, filed: false });
+    const speak = async (m, last) => {
+      try {
+        const data = await m.conclaveLine([...ids.filter((x) => x !== m.id), human], [], c.lines, this, last, murder);
+        const text = (data.reply || "").trim();
+        if (text) c.lines.push({ speaker: m.id, text });
+        if (last) m.absorb({ note: data.note }, day, null, "plan");
+      } catch (e) {
+        this.warn(m.id, "conclave", e);
+      }
+    };
+    if (!c.opened) { for (const m of fellows) await speak(m, false); c.opened = true; }
+    if (c.said) {
+      c.lines.push({ speaker: human, text: c.said });
+      c.said = null;
+      c.turns += 1;
+      for (const m of fellows) await speak(m, false);
+    }
+    const request = (extra) => { this.pending = { type: "conclave", fellows: ids, lines: c.lines, murder, turnsLeft: Math.max(0, CONCLAVE_TURNS - c.turns), ...extra }; };
+    if (!c.closed) { request({ closed: false }); return false; }
+    if (!c.filed) {
+      for (const m of fellows) await speak(m, true);
+      for (const m of fellows) m.notebook.conclave = { day, lines: [...c.lines] };
+      this.conclaves.push({ day, members: [...ids, human], lines: [...c.lines] });
+      c.filed = true;
+      request({ closed: true }); // the last words are shown, then the human acknowledges
+      return false;
+    }
+    return true;
   }
 
   // Whom the traitors kill tonight. Every living AI traitor names a guest
@@ -289,8 +340,8 @@ export class GameSession {
     const lines = [];
     const ids = members.map((m) => m.id);
     const murder = R.murderCandidates(this.state);
-    // A human traitor is not at the meeting until M4 gives them the scene
-    // (they still get a vote on the murder, afterwards).
+    // Only reached when no human traitor is attending (see humanConclave),
+    // so nobody is normally absent; kept for odd configurations.
     const absent = R.traitorsOf(this.state).filter((p) => p.alive && !ids.includes(p.id)).map((p) => p.id);
     for (let round = 0; round < 2; round++) {
       for (const m of members) {
@@ -459,10 +510,10 @@ export class GameSession {
         // First pass: say night has fallen, so the client has something to
         // show while the guests reflect and the traitors meet.
         if (!this.partial.night) { this.partial.night = true; this.emit({ type: "night" }); return; }
-        if (!this.partial.murder) {
-          await this.nightfall();
-          this.partial.murder = await this.murderVotes();
-        }
+        const turret = this.humanConclave();
+        if (!this.partial.slept) { await this.nightfall(!turret); this.partial.slept = true; }
+        if (turret && !(await this.humanConclaveStep())) return;
+        if (!this.partial.murder) this.partial.murder = await this.murderVotes();
         const mv = this.partial.murder;
         if (mv.candidates.length && !this.standIn && this.humanAlive() && this.human.role === "traitor" && !(human in mv.votes)) {
           this.pending = { type: "murder", candidates: mv.candidates, leans: { ...mv.votes } };
@@ -550,6 +601,19 @@ export class GameSession {
         this.pending = null;
         return;
       }
+      case "conclave": {
+        const c = this.partial.conclave;
+        if (!c) throw new Error("there is no conclave tonight");
+        if (p.closed) {
+          if (!action.ack) throw new Error("the conclave is over");
+        } else {
+          const text = String(action.text || "").trim().slice(0, 600);
+          if (action.end || !text || c.turns >= CONCLAVE_TURNS) c.closed = true;
+          else c.said = text;
+        }
+        this.pending = null;
+        return;
+      }
       default:
         throw new Error("unknown pending action");
     }
@@ -603,6 +667,7 @@ export async function aiAnswer(session, player) {
       return { type: p.type, target, reason };
     }
     case "murder": return { type: "murder", target: await player.murderPick(ctx({ candidates: p.candidates }), session) };
+    case "conclave": return p.closed ? { type: "conclave", ack: true } : { type: "conclave", end: true }; // a stand-in meets the others in nightfall() instead
     default: throw new Error("unknown pending " + p.type);
   }
 }
@@ -621,6 +686,7 @@ export function botAnswer(session) {
     case "banishVote": return { type: "banishVote", target: heuristicBot.banishVote(ctx) };
     case "revote": return { type: "revote", target: heuristicBot.banishVote({ ...ctx, candidates: p.candidates }) };
     case "murder": return { type: "murder", target: heuristicBot.murder({ ...ctx, candidates: p.candidates }) };
+    case "conclave": return p.closed ? { type: "conclave", ack: true } : { type: "conclave", end: true }; // bots have nothing to say up there
     default: throw new Error("unknown pending " + p.type);
   }
 }

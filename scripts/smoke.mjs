@@ -2,7 +2,10 @@
 // dev servers (npm run dev, ideally with TRAITORS_MOCK=1 on the server so
 // no API calls are made). Screenshots land in scripts/shots/.
 //
-//   node scripts/smoke.mjs [days=2] [url=http://localhost:5173/]
+//   node scripts/smoke.mjs [days=2] [url=http://localhost:5173/] [role]
+//
+// With role=traitor (or loyal) new games are dealt until the human has that
+// role, so the turret and the murder vote can be exercised.
 
 import { chromium } from "playwright";
 import fs from "node:fs/promises";
@@ -14,6 +17,7 @@ const OUT = path.join(here, "shots");
 await fs.mkdir(OUT, { recursive: true });
 const maxDays = Number(process.argv[2] || 2);
 const url = process.argv[3] || "http://localhost:5173/";
+const wantRole = process.argv[4] || "";
 
 const browser = await chromium.launch({ channel: "msedge", headless: true });
 const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
@@ -33,13 +37,18 @@ let n = 0;
 const shot = (name) => page.screenshot({ path: path.join(OUT, `${String(++n).padStart(2, "0")}-${name}.png`) });
 const wait = (ms) => page.waitForTimeout(ms);
 
-await fetch(new URL("/api/reset", url), { method: "POST" }).catch(() => {});
-await page.goto(url);
-await page.waitForSelector("#chat-input-row.active", { timeout: 15000 });
-await shot("title");
-await page.fill("#chat-input", "Morgan");
-await page.keyboard.press("Enter");
-await wait(1500);
+for (let deal = 0; deal < 40; deal++) {
+  await fetch(new URL("/api/reset", url), { method: "POST" }).catch(() => {});
+  await page.goto(url);
+  await page.waitForSelector("#chat-input-row.active", { timeout: 15000 });
+  if (!deal) await shot("title");
+  await page.fill("#chat-input", "Morgan");
+  await page.keyboard.press("Enter");
+  await wait(1500);
+  const role = await page.evaluate(() => window.__game.registry.get("snap")?.me.role);
+  console.log(`dealt: Morgan is ${role}`);
+  if (!wantRole || role === wantRole) break;
+}
 await shot("role");
 await page.keyboard.press("e");
 await wait(1500);
@@ -146,6 +155,11 @@ for (let i = 0; i < 400; i++) {
   if (st.typing) {
     if (st.pending && st.pending.type === "statement") {
       await page.fill("#chat-input", "I trust nobody yet, but whoever was on that mission has explaining to do.");
+      await page.keyboard.press("Enter");
+    } else if (st.pending && st.pending.type === "conclave" && st.pending.turnsLeft >= 4) {
+      // one or two lines in the turret, then retire
+      await shot("turret");
+      await page.fill("#chat-input", st.pending.turnsLeft === 5 ? "Who do we steer the table towards tomorrow?" : "Agreed. I will back whoever you name.");
       await page.keyboard.press("Enter");
     } else {
       await page.keyboard.press("Escape");

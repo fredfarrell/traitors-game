@@ -147,7 +147,7 @@ export default class UIScene extends Phaser.Scene {
     if (!w.length) lines.push("  nothing yet. Guests talking in low voices can be overheard if you stand close.");
     for (const o of w) lines.push(...wrap(`  Day ${o.day}, ${o.place}. ${o.speaker} to ${o.to}: "${o.text}"`, 78));
     if (snap.conclaves?.length) {
-      lines.push("", "The conclave, where your fellows met without you:");
+      lines.push("", "The conclave in the turret:");
       for (const c of snap.conclaves) {
         lines.push(`  Night of day ${c.day}:`);
         for (const l of c.lines) lines.push(...wrap(`    ${l.speaker}: "${l.text}"`, 78));

@@ -304,6 +304,47 @@ function storm(c, t, p, key) {
   return [{ x: 78, y: 74, r: 70 }, ...(flash ? [{ x: 100, y: 40, r: 170, rgb: "200,215,255", a: 1 }] : [])];
 }
 
+// The turret, where the traitors meet. Seen from the human's place at the
+// table: the fellows (one or two) stand across it in their dressing gowns,
+// a single candle between them, the storm at the slit window behind.
+function turret(c, t, fellows) {
+  stoneWall(c, 104);
+  for (let x = 0; x < 36; x += 1) {                              // the walls curve away into the dark
+    const a = (0.55 * (36 - x)) / 36;
+    R(c, x, 0, 1, 104, `rgba(10,10,16,${a.toFixed(2)})`); R(c, W - 1 - x, 0, 1, 104, `rgba(10,10,16,${a.toFixed(2)})`);
+  }
+  const cyc = t % 9;
+  const flash = (cyc > 6.2 && cyc < 6.32) || (cyc > 6.5 && cyc < 6.62);
+  R(c, 90, 4, 20, 46, "#2e1d12"); R(c, 94, 0, 12, 8, "#2e1d12");    // arched slit window
+  R(c, 92, 8, 16, 40, flash ? "#c3cff0" : "#141a2e"); R(c, 95, 4, 10, 6, flash ? "#c3cff0" : "#141a2e");
+  if (!flash) R(c, 92, 40, 16, 8, "#0e1322");
+  rain(c, 92, 6, 16, 42, t, 10);
+  R(c, 99, 4, 2, 44, "#2e1d12");
+  // iron sconce, unlit, and a coil of rope: nobody comes up here by day
+  R(c, 30, 30, 3, 12, "#3a3a44"); R(c, 28, 28, 7, 3, "#3a3a44");
+  R(c, 160, 70, 14, 10, "#6b5a3a"); R(c, 163, 73, 8, 4, "#4a3222");
+  // the fellows, behind the table
+  const spots = fellows.length === 1 ? [93] : fellows.length === 2 ? [58, 128] : [40, 93, 146];
+  fellows.forEach((id, i) => {
+    const key = paletteKey(id), p = PALETTES[key];
+    const hx = spots[i], hy = 34 + (i % 2) * 3;
+    torso(c, hx, hy, p, 42);
+    R(c, hx - 8, hy + 18, 5, 26, p.robe); R(c, hx + 17, hy + 18, 5, 26, p.robe); // arms folded in
+    R(c, hx - 2, hy + 40, 18, 5, p.robe); R(c, hx + 1, hy + 42, 12, 4, p.skin);
+    head(c, hx, hy, p, key, { t: t + i * 1.7 });
+  });
+  // the round table, its near edge at the bottom of the frame
+  R(c, 20, 86, 160, 6, "#5e4130"); R(c, 10, 92, 180, 8, "#4a3222"); R(c, 4, 100, 192, 20, "#3c2819");
+  R(c, 20, 86, 160, 1, "#7a5a40");
+  R(c, 60, 96, 80, 1, "#2e1d12");                               // grain
+  const wax = 2 + Math.floor((t / 40) % 4);
+  R(c, 97, 84 - wax, 6, 6 + wax, "#efe6d0"); R(c, 95, 90, 10, 3, "#a8861f");
+  candle(c, 100, 78 - wax, t);
+  R(c, 40, 93, 10, 6, "#1c1c22"); R(c, 41, 92, 8, 1, "#3a3a48");  // an inkwell nobody has used
+  R(c, 140, 94, 22, 4, "#f4efe6"); R(c, 142, 95, 18, 1, "#b9b09a"); // a folded note
+  return [{ x: 100, y: 72, r: 100 }, ...(flash ? [{ x: 100, y: 20, r: 150, rgb: "200,215,255", a: 1 }] : [])];
+}
+
 export const VIGNETTES = [
   { paint: reading, lines: ["$ reads a few pages before sleep.", "$ cannot put the book down. Or cannot sleep."] },
   { paint: bath, lines: ["$ soaks the day away.", "$ runs a bath and thinks it all over."] },
@@ -344,6 +385,16 @@ export function paintVignette(c, l, vignette, id, t) {
   const key = paletteKey(id);
   c.globalCompositeOperation = "source-over";
   const lights = vignette.paint(c, t, PALETTES[key], key);
+  lightScene(c, l, lights, t);
+}
+
+// The turret with `fellows` (guest ids) across the table.
+export function paintTurret(c, l, fellows, t) {
+  c.globalCompositeOperation = "source-over";
+  lightScene(c, l, turret(c, t, fellows), t);
+}
+
+function lightScene(c, l, lights, t) {
   l.globalCompositeOperation = "source-over";
   l.fillStyle = "#525788";
   l.fillRect(0, 0, W, H);
@@ -365,15 +416,19 @@ export function paintVignette(c, l, vignette, id, t) {
 
 // ---- the reel -------------------------------------------------------------
 
-export class NightReel {
-  constructor(scene, snap) {
+// A framed, lit 200x120 picture over the top of the table: the common part
+// of the night reel and the turret.
+class Tableau {
+  constructor(scene, key, frameX) {
     this.scene = scene;
     this.objects = [];
     this.t0 = scene.time.now;
-    const add = (o) => { o.setDepth(DEPTH + this.objects.length * 0.01); this.objects.push(o); return o; };
+    this.stopped = false;
+    this.frameX = frameX;
+    const add = (this.add = (o) => { o.setDepth(DEPTH + this.objects.length * 0.01); this.objects.push(o); return o; });
 
-    if (!scene.textures.exists("night-reel")) scene.textures.createCanvas("night-reel", W, H);
-    this.canvas = scene.textures.get("night-reel");
+    if (!scene.textures.exists(key)) scene.textures.createCanvas(key, W, H);
+    this.canvas = scene.textures.get(key);
     this.ctx = this.canvas.getContext();
     this.lightCanvas = document.createElement("canvas");
     this.lightCanvas.width = W; this.lightCanvas.height = H;
@@ -381,13 +436,49 @@ export class NightReel {
 
     add(scene.add.rectangle(480, 202, 960, 404, 0x0d0d12, 1));
     const frame = add(scene.add.graphics());
-    frame.fillStyle(0x000000, 1).fillRect(FRAME_X - 4, FRAME_Y - 4, W * SCALE + 8, H * SCALE + 8);
-    frame.lineStyle(2, 0xb08d57, 1).strokeRect(FRAME_X - 4, FRAME_Y - 4, W * SCALE + 8, H * SCALE + 8);
-    this.image = add(scene.add.image(FRAME_X, FRAME_Y, "night-reel").setOrigin(0).setScale(SCALE).setAlpha(0));
-    this.caption = add(scene.add.text(FRAME_X + 14, FRAME_Y + H * SCALE - 12, "", {
-      fontFamily: FONT, fontSize: "16px", color: COLORS.text, fontStyle: "italic",
+    frame.fillStyle(0x000000, 1).fillRect(frameX - 4, FRAME_Y - 4, W * SCALE + 8, H * SCALE + 8);
+    frame.lineStyle(2, 0xb08d57, 1).strokeRect(frameX - 4, FRAME_Y - 4, W * SCALE + 8, H * SCALE + 8);
+    this.image = add(scene.add.image(frameX, FRAME_Y, key).setOrigin(0).setScale(SCALE).setAlpha(0));
+    this.caption = add(scene.add.text(frameX + 14, FRAME_Y + H * SCALE - 12, "", {
+      fontFamily: FONT, fontSize: "16px", color: COLORS.text, fontStyle: "italic", wordWrap: { width: W * SCALE - 28 },
     }).setOrigin(0, 1).setShadow(0, 2, "#000000", 4, true, true).setAlpha(0));
+  }
 
+  get t() { return (this.scene.time.now - this.t0) / 1000; }
+
+  stop() {
+    if (this.stopped) return;
+    this.stopped = true;
+    if (this.cycle) this.cycle.remove();
+    if (this.tick) this.tick.remove();
+    this.scene.tweens.killTweensOf([this.image, this.caption]);
+    for (const o of this.objects) o.destroy();
+    this.objects = [];
+  }
+}
+
+// The conclave as the human traitor sees it: the fellows across the table.
+export class TurretView extends Tableau {
+  constructor(scene, fellows, caption) {
+    super(scene, "turret", (960 - W * SCALE) / 2);
+    this.fellows = fellows;
+    this.caption.setText(caption);
+    this.paint();
+    this.tick = scene.time.addEvent({ delay: 110, loop: true, callback: () => this.paint() });
+    scene.tweens.add({ targets: [this.image, this.caption], alpha: 1, duration: 700 });
+  }
+
+  paint() {
+    if (this.stopped) return;
+    paintTurret(this.ctx, this.light, this.fellows, this.t);
+    this.canvas.refresh();
+  }
+}
+
+export class NightReel extends Tableau {
+  constructor(scene, snap) {
+    super(scene, "night-reel", FRAME_X);
+    const add = this.add;
     this.buildSummary(snap, add);
 
     // who we look in on: every living guest but you, in a random order,
@@ -396,7 +487,6 @@ export class NightReel {
     const scenes = sceneFor(snap);
     this.shots = guests.map((id) => ({ id, v: scenes[id] }));
     this.index = -1;
-    this.stopped = false;
     if (this.shots.length) {
       this.next();
       this.cycle = scene.time.addEvent({ delay: HOLD_MS, loop: true, callback: () => this.next() });
@@ -458,18 +548,7 @@ export class NightReel {
   paint() {
     if (this.stopped || this.index < 0) return;
     const shot = this.shots[this.index];
-    const t = (this.scene.time.now - this.t0) / 1000;
-    paintVignette(this.ctx, this.light, shot.v, shot.id, t);
+    paintVignette(this.ctx, this.light, shot.v, shot.id, this.t);
     this.canvas.refresh();
-  }
-
-  stop() {
-    if (this.stopped) return;
-    this.stopped = true;
-    if (this.cycle) this.cycle.remove();
-    if (this.tick) this.tick.remove();
-    this.scene.tweens.killTweensOf([this.image, this.caption]);
-    for (const o of this.objects) o.destroy();
-    this.objects = [];
   }
 }

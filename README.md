@@ -43,9 +43,13 @@ out of a conversation.
   then lots.
 - Night: every AI guest goes back over the day alone (its "dream": where
   words and votes disagree, which theories survive, what to look for
-  tomorrow), then the AI traitors meet in a two-round conclave to plan. If
-  you are a traitor the conclave transcript appears in your journal; you
-  do not take part yet.
+  tomorrow), then the traitors meet in the turret. If you are a traitor
+  with a fellow still in the castle you go up too: your fellows open,
+  you type what you say (up to five lines, each answered by every fellow,
+  Esc when you are done), they each have a last word, and the whole
+  meeting goes in your journal and their notebooks. If you are loyal, or
+  the last traitor, the AI traitors meet without you (two rounds) or not
+  at all.
 - While the night runs (it takes a minute or so) the screen looks in on
   the living guests getting ready for bed, one at a time: reading, in the
   bath, tea by the fire, writing up the day, watching the storm. Each

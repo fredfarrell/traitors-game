@@ -1,4 +1,4 @@
-﻿// The mission and the round table: everyone seated, events played out one
+// The mission and the round table: everyone seated, events played out one
 // by one, and the human asked for each decision in turn.
 
 import Phaser from "phaser";
@@ -7,7 +7,7 @@ import { ask } from "../input.js";
 import { paletteKey } from "../art.js";
 import { setSnap, listOf, COLORS, FONT } from "../state.js";
 import { hudText } from "./CastleScene.js";
-import { NightReel } from "../night.js";
+import { NightReel, TurretView } from "../night.js";
 
 const W = 960;
 const CX = 480, CY = 222, RX = 280, RY = 92;
@@ -25,7 +25,7 @@ export default class TableScene extends Phaser.Scene {
     this.registry.set("hud", { text: hudText(this.snap) });
     this.game.events.emit("ui:prompt", null);
     this.game.events.emit("ui:room", "The Great Hall");
-    this.game.events.emit("ui:hint", "space/enter next Â· J journal");
+    this.game.events.emit("ui:hint", "space/enter next · J journal");
 
     // the table
     const g = this.add.graphics();
@@ -67,7 +67,7 @@ export default class TableScene extends Phaser.Scene {
     panel.lineStyle(2, 0xe8e4da, 1).strokeRect(20, PANEL_Y, W - 40, PANEL_H);
     this.speakerText = this.add.text(40, PANEL_Y + 12, "", { fontFamily: FONT, fontSize: "16px", color: COLORS.gold, fontStyle: "bold" });
     this.bodyText = this.add.text(40, PANEL_Y + 38, "", { fontFamily: FONT, fontSize: "16px", color: COLORS.text, wordWrap: { width: W - 100 }, lineSpacing: 5 });
-    this.hintText = this.add.text(W - 40, PANEL_Y + PANEL_H - 12, "space / enter â–¸", { fontFamily: FONT, fontSize: "13px", color: COLORS.dim }).setOrigin(1, 1).setVisible(false);
+    this.hintText = this.add.text(W - 40, PANEL_Y + PANEL_H - 12, "space / enter ▸", { fontFamily: FONT, fontSize: "13px", color: COLORS.dim }).setOrigin(1, 1).setVisible(false);
     this.buttons = [];
     this.typing = null;
     this.skipFn = null;
@@ -98,10 +98,11 @@ export default class TableScene extends Phaser.Scene {
         if (next) { this.registry.set("busy", false); this.scene.start(next); return; }
       }
       if (snap.view.phase === "over") { this.registry.set("busy", false); this.scene.start("gameover"); return; }
+      if (this.turret && !(snap.pending && snap.pending.type === "conclave")) this.stopTurret();
       if (snap.pending) {
         if (snap.pending.type === "morning") { this.registry.set("busy", false); this.scene.start("castle"); return; }
         const action = await this.askHuman(snap.pending);
-        this.waiting("The table waits...");
+        this.waiting(snap.pending.type === "conclave" ? "Your fellows weigh what you said..." : "The table waits...");
         try {
           this.snap = await api.act(action);
           setSnap(this, this.snap);
@@ -122,7 +123,10 @@ export default class TableScene extends Phaser.Scene {
         this.snap = await api.advance(this.shownSeq + 1);
         setSnap(this, this.snap);
         this.noteWarnings();
-        if (this.reel) await this.holdReel();
+        // The reel stays up until the player is ready for the day, unless the
+        // night still wants something of them (the turret, the murder).
+        const p = this.snap.pending;
+        if (this.reel && (!p || p.type === "morning")) await this.holdReel();
         this.stopReel();
       } catch (e) {
         this.stopReel();
@@ -133,7 +137,7 @@ export default class TableScene extends Phaser.Scene {
 
   startReel() {
     if (this.reel) return;
-    this.status.setText("Glenmorrow Castle Â· night");
+    this.status.setText("Glenmorrow Castle · night");
     this.reel = new NightReel(this, this.snap);
   }
 
@@ -141,6 +145,12 @@ export default class TableScene extends Phaser.Scene {
     if (!this.reel) return;
     this.reel.stop();
     this.reel = null;
+  }
+
+  stopTurret() {
+    if (!this.turret) return;
+    this.turret.stop();
+    this.turret = null;
   }
 
   noteWarnings() {
@@ -231,7 +241,7 @@ export default class TableScene extends Phaser.Scene {
         return null;
       case "leader":
         this.clearMarkers(); this.clearCards();
-        this.status.setText(`The Great Hall Â· mission ${v.score.loyal + v.score.traitor + 1}`);
+        this.status.setText(`The Great Hall · mission ${v.score.loyal + v.score.traitor + 1}`);
         this.setMarker(e.leader, "LEADER");
         await this.say("", `${e.leader} leads today's mission: a team of ${e.size}.`);
         return null;
@@ -244,7 +254,7 @@ export default class TableScene extends Phaser.Scene {
       case "teamVote": {
         for (const id of e.order) {
           const aye = e.votes[id];
-          this.setMarker(id, aye ? "âœ“" : "âœ—", aye ? COLORS.good : COLORS.bad);
+          this.setMarker(id, aye ? "✓" : "✗", aye ? COLORS.good : COLORS.bad);
           if (e.remarks[id]) await this.say(id, e.remarks[id]); else await this.pause(250);
         }
         const ayes = e.order.filter((id) => e.votes[id]).length;
@@ -277,7 +287,7 @@ export default class TableScene extends Phaser.Scene {
       }
       case "roundTable":
         this.clearMarkers();
-        this.status.setText("The Great Hall Â· the round table");
+        this.status.setText("The Great Hall · the round table");
         await this.say("", "The round table. Each guest speaks in turn, then everyone votes to banish one of their number.");
         return null;
       case "statement":
@@ -288,7 +298,7 @@ export default class TableScene extends Phaser.Scene {
       case "banishVote": {
         this.clearMarkers(); this.clearCards();
         for (const id of e.order) {
-          this.setMarker(id, "â†’ " + e.votes[id], COLORS.bad);
+          this.setMarker(id, "→ " + e.votes[id], COLORS.bad);
           await this.say(id, e.reasons[id] ? `${e.votes[id]}. ${e.reasons[id]}` : `I vote ${e.votes[id]}.`);
         }
         const tally = Object.entries(e.tally).sort((a, b) => b[1] - a[1]).map(([id, c]) => `${id} ${c}`).join(", ");
@@ -302,7 +312,7 @@ export default class TableScene extends Phaser.Scene {
         return null;
       case "revote": {
         for (const id of e.order) {
-          this.setMarker(id, "â†’ " + e.votes[id], COLORS.bad);
+          this.setMarker(id, "→ " + e.votes[id], COLORS.bad);
           await this.say(id, `${e.votes[id]}.`);
         }
         if (e.drawnByLot) await this.say("", "Tied again. Lots are drawn.");
@@ -320,14 +330,18 @@ export default class TableScene extends Phaser.Scene {
       case "night":
         this.nightShown = true;
         this.clearMarkers();
-        this.status.setText("The Great Hall Â· night");
-        await this.say("", this.snap.me.role === "traitor"
-          ? "Night falls over Glenmorrow. The guests retire to their chambers. Your fellow traitors slip away to confer; what they agree will be in your journal."
-          : "Night falls over Glenmorrow. The guests retire to their chambers to turn the day over, and somewhere in the dark the traitors confer.");
+        this.status.setText("The Great Hall · night");
+        if (this.snap.me.role !== "traitor" || !this.snap.me.alive) {
+          await this.say("", "Night falls over Glenmorrow. The guests retire to their chambers to turn the day over, and somewhere in the dark the traitors confer.");
+        } else if (this.snap.me.fellows.some((id) => this.seats[id]?.alive)) {
+          await this.say("", "Night falls over Glenmorrow. The guests retire to their chambers. When the castle is quiet you will climb to the turret, where your fellow traitors will be waiting.");
+        } else {
+          await this.say("", "Night falls over Glenmorrow. The guests retire to their chambers. You are the last traitor in the castle; there is nobody left to meet in the turret, and the night's work is yours alone.");
+        }
         return null;
       case "murder":
         this.clearMarkers(); this.clearCards();
-        this.status.setText("The Great Hall Â· dawn");
+        this.status.setText("The Great Hall · dawn");
         this.highlight([e.id]);
         await this.say("", e.id === this.me
           ? "You do not wake. In the night the traitors came for you."
@@ -415,9 +429,34 @@ export default class TableScene extends Phaser.Scene {
         const reason = await ask(this, { placeholder: "Your reason, for the record (optional, Esc to skip)" });
         return { type: p.type, target, reason: reason || "" };
       }
+      case "conclave": {
+        this.clearMarkers();
+        this.status.setText("The turret · night");
+        const one = p.fellows.length === 1;
+        if (!this.turret) {
+          this.turret = new TurretView(this, p.fellows, `The turret. ${listOf(p.fellows)} ${one ? "has" : "have"} been waiting.`);
+          this.conclaveSeen = 0;
+          await this.say("", `You climb the turret stair in the dark. ${listOf(p.fellows)} ${one ? "is" : "are"} there already, and nobody else can hear you here.`
+            + (p.murder.length ? " Before dawn one loyal guest will die; settle between you who it should be." : ""));
+        }
+        for (const l of p.lines.slice(this.conclaveSeen || 0)) if (l.speaker !== this.me) await this.say(l.speaker, l.text);
+        this.conclaveSeen = p.lines.length;
+        if (p.closed) {
+          await this.say("", "The candle is pinched out, and you slip back down to your chambers one at a time.");
+          return { type: "conclave", ack: true };
+        }
+        if (p.turnsLeft <= 0) {
+          await this.say("", "The candle is nearly out. It is time to go down.");
+          return { type: "conclave", end: true };
+        }
+        this.instruct(`Speak to your fellow${one ? "" : "s"}. The candle has ${p.turnsLeft} more ${p.turnsLeft === 1 ? "word" : "words"} in it; press Esc when you are done.`);
+        const text = await ask(this, { placeholder: "What you say in the turret (Esc to retire for the night)" });
+        if (text == null || !text.trim()) return { type: "conclave", end: true };
+        return { type: "conclave", text };
+      }
       case "murder": {
         this.clearMarkers();
-        this.status.setText("The Great Hall Â· the dead of night");
+        this.status.setText("The Great Hall · the dead of night");
         const leans = Object.entries(p.leans || {}).map(([id, t]) => `${id} names ${t}`).join("; ");
         const [target] = await this.pickSeats(p.candidates, 1,
           `One loyal guest dies before dawn. ${leans ? `Your fellows have chosen: ${leans}. ` : "The choice is yours alone. "}Name yours; the most named dies, a tie goes to lots.`);
@@ -434,7 +473,7 @@ export default class TableScene extends Phaser.Scene {
       const render = () => {
         this.clearButtons();
         for (const id of Object.keys(this.seats)) this.seats[id].ring.setVisible(chosen.includes(id));
-        for (const id of candidates) this.setMarker(id, chosen.includes(id) ? "â—" : "â—‹", chosen.includes(id) ? COLORS.bright : COLORS.dim);
+        for (const id of candidates) this.setMarker(id, chosen.includes(id) ? "●" : "○", chosen.includes(id) ? COLORS.bright : COLORS.dim);
         this.instruct(`${text}  Chosen: ${listOf(chosen)}.`);
         this.button(W - 60, PANEL_Y + PANEL_H - 14, "Confirm", () => { this.clearButtons(); this.clearMarkers(); resolve([...chosen]); }, chosen.length === count);
         this.onSeatClick = (id) => {

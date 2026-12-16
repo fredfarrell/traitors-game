@@ -226,7 +226,7 @@ export const QUESTIONS = {
   conclave: ({ fellows, absent = [], last = false, murder = [] }) =>
     `[NOW] The conclave. It is night and you are meeting your fellow traitor${fellows.length === 1 ? "" : "s"} ${fellows.join(" and ")} in secret.`
     + (absent.length ? ` ${absent.join(" and ")} could not slip away tonight.` : "")
-    + " Nobody else can hear and nobody will ever know. Speak plainly to each other: how the day went, who is closest to catching you, whom to steer the table towards tomorrow, who should be on teams and who sabotages, and what each of you will say."
+    + " Nobody else can hear and nobody will ever know. Speak plainly to each other: how the day went, who is closest to catching you, whom to steer the table towards tomorrow, who should be on teams and who sabotages, and what each of you will say. Answer what your fellows have just said before adding your own point."
     + (murder.length ? ` You will also kill one loyal guest before dawn, so settle between you which of ${murder.join(", ")} it should be.` : "")
     + " Answer with reply (what you say to them, one to four sentences)."
     + (last ? " This is your last word tonight, so also answer with a note holding the plan as you understand it, in one or two lines." : ""),

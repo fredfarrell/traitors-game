@@ -21,12 +21,12 @@
 <body>
   <main>
     <h1>Night vignettes</h1>
-    <p>The five bedtime scenes from the night reel, all running at once. Pick a guest to see them in each scene. The storm's lightning strikes every seven or eight seconds.</p>
+    <p>The five bedtime scenes from the night reel, all running at once, and the turret where a traitor meets their fellows. Pick a guest to see them in each scene. The storm's lightning strikes every seven or eight seconds.</p>
     <div class="guests" id="guests"></div>
     <div class="grid" id="grid"></div>
   </main>
   <script type="module">
-    import { VIGNETTES, REEL_W, REEL_H, paintVignette } from "/src/night.js";
+    import { VIGNETTES, REEL_W, REEL_H, paintVignette, paintTurret } from "/src/night.js";
 
     const GUESTS = ["Agnes", "Bram", "Cora", "Dougal", "Elspeth", "Fergus", "Greer"];
     let guest = "Agnes";
@@ -50,9 +50,19 @@
       return { v, ctx: canvas.getContext("2d"), cap };
     });
 
+    // the turret, with the chosen guest and the next one along as your fellows
+    const turretFig = document.createElement("figure");
+    const turretCanvas = Object.assign(document.createElement("canvas"), { width: REEL_W, height: REEL_H });
+    const turretCap = document.createElement("figcaption");
+    turretFig.append(turretCanvas, turretCap);
+    grid.append(turretFig);
+    const turretCtx = turretCanvas.getContext("2d");
+    const fellows = () => [guest, GUESTS[(GUESTS.indexOf(guest) + 1) % GUESTS.length]];
+
     function refresh() {
       for (const b of bar.children) b.classList.toggle("on", b.textContent === guest);
       for (const w of views) w.cap.textContent = w.v.lines[0].replace("$", guest);
+      turretCap.textContent = `The turret. ${fellows().join(" and ")} have been waiting.`;
     }
     refresh();
 
@@ -60,6 +70,7 @@
     setInterval(() => {
       const t = (performance.now() - t0) / 1000;
       for (const w of views) paintVignette(w.ctx, light, w.v, guest, t);
+      paintTurret(turretCtx, light, fellows(), t);
     }, 110);
   </script>
 </body>

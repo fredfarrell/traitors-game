@@ -1,7 +1,8 @@
 # Traitors — a social deduction game with AI players
 
-STATUS: M0-M3 built and playtested; night murders added 2026-12-03 (see
-the results sections below). Next: M4, the human at the conclave.
+STATUS: M0-M4 built; night murders added 2026-12-03, the turret (the human
+at the conclave) 2026-12-16 (see the results sections below). Next: polish
+(portraits, walk-out cutscene, sound) and more playtesting.
 
 ## Pitch
 
@@ -300,6 +301,32 @@ The LLM loyal have been stronger than the bot loyal (5 of 6 games), so
 `TRAITORS_MURDER_FIRST_NIGHT=1` is the next thing to try if the loyal
 still win too easily. Side effect to watch: a night with no murder while
 murders are still possible tells the table every traitor is gone.
+
+## Playtest 2026-12-16 and M4 (2026-12-16)
+
+Human as traitor, loyal won 3-0 with no traitor ever on a team. Findings:
+the table reached two rejections on day 3 and agreed the third proposal
+out of fear; every AI said "nothing worth banishing tonight" on day 1 and
+then voted anyway; the human rejected all five teams and was never
+banished because they said why; with one AI traitor left there was no
+conclave at all (it needed two AI traitors) and the human never saw the
+turret. Changes: nothing at the table or the night reel advances without
+a keypress; `rejectionsWin` (third rejection in a row ends the game for
+the traitors); the prompts say a banishment happens every day without
+exception.
+
+M4, the turret: a human traitor with at least one living AI fellow joins
+the conclave (`humanConclave` in `session.js`). The night step runs the
+dreams, then `humanConclaveStep`: the fellows open, each typed line
+(pending `conclave`, up to `CONCLAVE_TURNS` = 5) is answered by every
+fellow, and when the human retires (Esc or an empty line) each fellow has
+a last word with a plan note; the meeting is filed in the fellows'
+notebooks and the human's journal, then the murder vote follows as
+before. The client shows the turret (`TurretView` in `src/night.js`, the
+fellows in their dressing gowns across a candlelit table) over the hall,
+with the lines in the usual panel and the chat input for the human. The
+stand-in of autoplay `--ai` still meets the others in `nightfall()`; bots
+leave the turret at once. Cost: (turns + 2) calls per fellow per night.
 
 ## Open questions
 
