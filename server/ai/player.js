@@ -7,10 +7,11 @@ import { systemPrompt, contextBlocks, QUESTIONS, ANSWER } from "./prompts.js";
 import { heuristicBot } from "../game/bots.js";
 
 export class AiPlayer {
-  constructor({ id, persona, role, fellows, notebook }) {
+  constructor({ id, persona, role, fellows, notebook, model }) {
     this.id = id;
     this.persona = persona;
     this.role = role;
+    this.model = model || null; // a seat's own model; otherwise the session's
     this.fellows = fellows; // other traitors' ids (traitors only)
     this.notebook = notebook || { suspicion: {}, notes: [], chats: {} };
     this.notebook.dreams ||= [];    // the nightly reflections, in full
@@ -18,7 +19,7 @@ export class AiPlayer {
   }
 
   toJSON() {
-    return { id: this.id, role: this.role, fellows: this.fellows, notebook: this.notebook };
+    return { id: this.id, role: this.role, fellows: this.fellows, notebook: this.notebook, ...(this.model ? { model: this.model } : {}) };
   }
 
   // ---- the one call shape ---------------------------------------------------
@@ -35,14 +36,15 @@ export class AiPlayer {
     // breakpoint would never match between turns; drop it for chats.
     if (extraMessages.length) for (const b of content) delete b.cache_control;
     const messages = [...extraMessages, { role: "user", content }];
+    const model = this.model || session.model;
     try {
       const { data, usage } = await askJson({
-        apiKey: session.apiKey, model: session.model, system, messages, schema: ANSWER,
+        apiKey: session.apiKey, model, system, messages, schema: ANSWER,
       });
-      session.addUsage(usage);
+      session.addUsage(usage, model);
       return data;
     } catch (e) {
-      if (e.usage) session.addUsage(e.usage); // a refusal is billed too
+      if (e.usage) session.addUsage(e.usage, model); // a refusal is billed too
       throw e;
     }
   }
@@ -194,10 +196,11 @@ export class AiPlayer {
   }
 
   // One line at the traitors' conclave. `lines` is the meeting so far.
-  // `murder` lists the guests who could be killed tonight (empty: no murder).
-  async conclaveLine(fellows, absent, lines, session, last, murder = []) {
+  // `murder` lists the guests who could be killed tonight (empty: no murder);
+  // `noMurder` says so out loud when murders are in the rules but not tonight.
+  async conclaveLine(fellows, absent, lines, session, last, murder = [], noMurder = false) {
     const extra = AiPlayer.history(this.id, lines, "You gather in the dark.");
-    return this.ask("conclave", { fellows, absent, last, murder }, session, extra);
+    return this.ask("conclave", { fellows, absent, last, murder, noMurder }, session, extra);
   }
 
   // Name tonight's victim. Asked after the conclave, whose transcript is

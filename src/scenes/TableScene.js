@@ -324,7 +324,7 @@ export default class TableScene extends Phaser.Scene {
         this.nightShown = false;
         if (this.snap.me.alive) return "castle";
         this.clearMarkers(); this.clearCards();
-        await this.say("", `Day ${e.day}. ${e.alive.length} guests remain. You watch from the gallery.`);
+        await this.say("", `Day ${e.day}. ${e.alive.length} guests remain${e.leader ? `; ${e.leader} will lead` : ""}. You watch from the gallery.`);
         return null;
       case "leader":
         this.clearMarkers(); this.clearCards();

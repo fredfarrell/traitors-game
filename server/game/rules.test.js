@@ -74,6 +74,37 @@ test("with rejectionsWin off, three rejections lose the mission and rotate the l
   assert.equal(s.phase, "roundTable");
 });
 
+test("the leader's own vote is approve, even when left out or cast against", () => {
+  const s = fresh();
+  R.endMorning(s);
+  const leader = R.leaderOf(s).id;
+  const others = R.alive(s).filter((p) => p.id !== leader).slice(0, 2).map((p) => p.id);
+  R.propose(s, [leader, ...others]);
+  // 4 of the other 7 reject: with the leader's forced aye it is 4-4, rejected.
+  const votes = allVotes(s, (p) => others.includes(p.id) || p.id === IDS[7]);
+  delete votes[leader];
+  R.voteTeam(s, votes);
+  assert.equal(s.rejections, 1);
+  const next = R.leaderOf(s).id;
+  R.propose(s, [next, ...R.alive(s).filter((p) => p.id !== next).slice(0, 2).map((p) => p.id)]);
+  // The leader votes against their own team and two others join; the
+  // leader's vote still counts for, so it is 6-2, approved.
+  const against = R.alive(s).filter((p) => p.id !== next).slice(0, 2).map((p) => p.id);
+  R.voteTeam(s, allVotes(s, (p) => p.id !== next && !against.includes(p.id)));
+  assert.equal(s.phase, "mission");
+  assert.equal(s.missions[1].votes[next], true);
+});
+
+test("with leaderApproves off, every living player must vote", () => {
+  const s = R.newGame(IDS, { leaderApproves: false }, R.seededRng(7));
+  R.endMorning(s);
+  const leader = R.leaderOf(s).id;
+  R.propose(s, [leader, ...R.alive(s).filter((p) => p.id !== leader).slice(0, 2).map((p) => p.id)]);
+  const votes = allVotes(s, true);
+  delete votes[leader];
+  assert.throws(() => R.voteTeam(s, votes));
+});
+
 test("banishment by plurality; a tie goes to a revote without the accused", () => {
   const s = fresh();
   s.phase = "banishVote";

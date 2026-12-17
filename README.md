@@ -14,7 +14,10 @@ On first load the browser asks for an Anthropic API key, kept only in that
 browser's localStorage. Leave it blank to use the server's `ANTHROPIC_API_KEY`
 environment variable instead. The AI players default to `claude-opus-5-5`;
 set `TRAITORS_MODEL` on the server, or `localStorage.setItem("traitors-model",
-"claude-sonnet-5-5")` in the browser, to change it.
+"claude-sonnet-5-5")` in the browser, to change it. For variety two of the
+seven guests (chosen at random each game) are played by `claude-sonnet-5-5`
+instead; `TRAITORS_ALT_SEATS` and `TRAITORS_ALT_MODEL` change how many and
+which, `TRAITORS_ALT_SEATS=0` turns it off.
 
 To change or clear a stored key, run `localStorage.removeItem("traitors-api-key")`
 in the browser console and reload. For a production build: `npm run build`
@@ -33,9 +36,10 @@ out of a conversation.
   stand close you catch the line being said (it goes in your journal). The
   guests know that voices carry, so traitors keep their plans for the
   conclave. When ready, ring the bell in the Great Hall.
-- Mission: the leader proposes a team, everyone votes, the team plays
-  success or sabotage cards in secret. One sabotage fails the mission. A
-  rejected proposal passes the lead on; if three proposals in a row are
+- Mission: the leader proposes a team, everyone votes at the same time
+  (the leader's own vote is always approve; `TRAITORS_LEADER_APPROVES=0`
+  lets them vote), the team plays success or sabotage cards in secret.
+  One sabotage fails the mission. A rejected proposal passes the lead on; if three proposals in a row are
   rejected the castle has failed to agree and the traitors win outright
   (`TRAITORS_REJECTIONS_WIN=0` makes it a failed mission instead).
 - Round table: everyone speaks in turn, then votes. Most votes is banished

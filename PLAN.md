@@ -328,6 +328,33 @@ with the lines in the usual panel and the chat input for the human. The
 stand-in of autoplay `--ai` still meets the others in `nightfall()`; bots
 leave the turret at once. Cost: (turns + 2) calls per fellow per night.
 
+## Autoplay 2026-12-17 (two real-AI games) and the changes it led to
+
+Two `--ai` games, 118 and 131 calls, $2.90 and $3.55, no refusals. Game
+1: loyal 3-0 on the same clean core, no traitor ever seated. Game 2: two
+sabotages, two loyal banishments from the same "cover in early" line, the
+record-reader murdered, then three traitors of five rejected every clean
+team (including their own third proposal, "on second thought") and won
+on rejections. Issues and what was done:
+
+- The prompts never said votes are simultaneous; a guest accused two
+  others of ignoring a vote line they could not have seen. The rules
+  summary now says team and banishment votes are cast at the same time
+  and read out in seat order.
+- The night-1 conclave argued over a murder that could not happen. The
+  conclave question now says there is no murder tonight when that is so.
+- Morning chats planned three-seat teams on a two-seat day: the `day`
+  event (and its record line) now names the day's leader and team size.
+- A leader voting down their own proposal is a tell any human reads at
+  once: `leaderApproves` (default on) makes the leader's vote approve
+  without asking them.
+- Traitor majority (3 of 5) is a dead state for the loyal; left as is,
+  since the loyal do not know it and the day still plays.
+- The table was eight copies of one voice, which made pile-ons easy: two
+  AI seats per game are now played by a second model (`TRAITORS_ALT_MODEL`,
+  default `claude-sonnet-5-5`; `TRAITORS_ALT_SEATS`, default 2). Usage is
+  kept per model so the cost estimate stays right.
+
 ## Open questions
 
 1. DECIDED: 8 players, 3 traitors, missions are the only win condition.

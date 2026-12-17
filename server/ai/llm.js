@@ -27,11 +27,18 @@ export const PRICES = {
 };
 
 export function estimateCost(usage, model = DEFAULT_MODEL) {
+  if (usage.byModel) return Object.entries(usage.byModel).reduce((sum, [m, u]) => sum + estimateCost(u, m), 0);
   const key = Object.keys(PRICES).find((k) => (model || "").startsWith(k)) || "claude-opus-5-5";
   const p = PRICES[key];
   const cacheWrite = p.input * (cacheTtl() ? 2 : 1.25);
   return (usage.input * p.input + usage.output * p.output + usage.cacheRead * p.cacheRead + usage.cacheWrite * cacheWrite) / 1e6;
 }
+
+// A second model on a few of the AI seats, so the table is not eight copies
+// of one voice. TRAITORS_ALT_SEATS=0 turns it off.
+export const ALT_MODEL = process.env.TRAITORS_ALT_MODEL || "claude-sonnet-5-5";
+export const ALT_SEATS = process.env.TRAITORS_ALT_SEATS === undefined ? 2 : Math.max(0, Number(process.env.TRAITORS_ALT_SEATS) || 0);
+export const modelMix = () => ({ model: ALT_MODEL, seats: ALT_SEATS });
 
 export class LlmError extends Error {}
 

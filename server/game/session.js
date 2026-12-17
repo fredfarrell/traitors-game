@@ -9,7 +9,7 @@ import * as R from "./rules.js";
 import { narrate } from "./narrate.js";
 import { heuristicBot } from "./bots.js";
 import { AiPlayer } from "../ai/player.js";
-import { describeError } from "../ai/llm.js";
+import { describeError, modelMix } from "../ai/llm.js";
 
 export const AI_NAMES = ["Agnes", "Bram", "Cora", "Dougal", "Elspeth", "Fergus", "Greer", "Hamish", "Isla"];
 export const CASTLE = "Glenmorrow Castle";
@@ -22,6 +22,8 @@ const MOCK_LINES = ["Did you sleep, $? I did not.", "Not a wink. That vote sat b
 //   TRAITORS_MURDERS=0             play without night murders
 //   TRAITORS_MURDER_FIRST_NIGHT=1  murders start on this night (default 2)
 //   TRAITORS_REJECTIONS_WIN=0      a third rejection fails the mission instead of ending the game
+//   TRAITORS_LEADER_APPROVES=0     the leader votes on their own proposal like everyone else
+// (TRAITORS_ALT_MODEL / TRAITORS_ALT_SEATS, the second model at the table, are read in ai/llm.js.)
 export function envConfig() {
   const c = {};
   const off = (v) => !/^(0|false|off|no)$/i.test(v.trim());
@@ -29,13 +31,17 @@ export function envConfig() {
   if (m) c.murders = off(m);
   const rw = process.env.TRAITORS_REJECTIONS_WIN;
   if (rw) c.rejectionsWin = off(rw);
+  const la = process.env.TRAITORS_LEADER_APPROVES;
+  if (la) c.leaderApproves = off(la);
   const first = Number(process.env.TRAITORS_MURDER_FIRST_NIGHT);
   if (first >= 1) c.murderFirstNight = Math.round(first);
   return c;
 }
 
 export class GameSession {
-  static create({ humanName, personas, config = {}, model, rng = Math.random, allAi = false }) {
+  // `mix` puts a second model on some of the AI seats, for variety at the
+  // table: { model, seats } (default from TRAITORS_ALT_MODEL / TRAITORS_ALT_SEATS).
+  static create({ humanName, personas, config = {}, model, rng = Math.random, allAi = false, mix = modelMix() }) {
     const s = new GameSession();
     s.castle = CASTLE;
     s.model = model;
@@ -55,6 +61,9 @@ export class GameSession {
         fellows: p.role === "traitor" ? traitors.filter((t) => t !== p.id) : [],
       });
     }
+    if (mix && mix.model && mix.seats > 0 && mix.model !== model) {
+      for (const id of R.shuffle(Object.keys(s.ai), rng).slice(0, mix.seats)) s.ai[id].model = mix.model;
+    }
     s.events = [];
     s.pending = null;
     s.partial = {};
@@ -66,7 +75,7 @@ export class GameSession {
     s.overheard = [];  // lines the human caught: { day, chat, line, place, speaker, to, text }
     s.humanGrid = {};  // the human's own suspicion scores, kept with the game
     s.seed = Math.floor(rng() * 2147483647); // for anything the client wants to keep consistent within a game (the night reel)
-    s.emit({ type: "day", day: 1, alive: ids });
+    s.emit({ type: "day", day: 1, alive: ids, leader: R.leaderOf(s.state).id, size: R.teamSize(s.state) });
     s.pending = { type: "morning" };
     return s;
   }
@@ -103,9 +112,11 @@ export class GameSession {
   aiOf(id) { return this.ai[id] || (this.standIn && this.standIn.id === id ? this.standIn : null); }
 
   emit(e) { this.events.push({ seq: this.events.length, ...e }); }
-  addUsage(u) {
-    this.usage.calls += 1;
-    for (const k of ["input", "output", "cacheRead", "cacheWrite"]) this.usage[k] += u[k] || 0;
+  addUsage(u, model = this.model) {
+    const add = (t) => { t.calls += 1; for (const k of ["input", "output", "cacheRead", "cacheWrite"]) t[k] += u[k] || 0; };
+    add(this.usage);
+    const by = (this.usage.byModel ||= {});
+    add(by[model] ||= { calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
   }
   warn(id, kind, e) {
     const msg = `${id}/${kind}: ${describeError(e)}`;
@@ -283,7 +294,7 @@ export class GameSession {
     const c = (this.partial.conclave ||= { day, lines: [], turns: 0, said: null, opened: false, closed: false, filed: false });
     const speak = async (m, last) => {
       try {
-        const data = await m.conclaveLine([...ids.filter((x) => x !== m.id), human], [], c.lines, this, last, murder);
+        const data = await m.conclaveLine([...ids.filter((x) => x !== m.id), human], [], c.lines, this, last, murder, s.config.murders && !murder.length);
         const text = (data.reply || "").trim();
         if (text) c.lines.push({ speaker: m.id, text });
         if (last) m.absorb({ note: data.note }, day, null, "plan");
@@ -347,7 +358,7 @@ export class GameSession {
       for (const m of members) {
         const fellows = ids.filter((x) => x !== m.id);
         try {
-          const data = await m.conclaveLine(fellows, absent, lines, this, round === 1, murder);
+          const data = await m.conclaveLine(fellows, absent, lines, this, round === 1, murder, this.state.config.murders && !murder.length);
           const text = (data.reply || "").trim();
           if (text) lines.push({ speaker: m.id, text });
           if (round === 1) m.absorb({ note: data.note }, day, null, "plan");
@@ -420,12 +431,14 @@ export class GameSession {
       }
       case "teamVote": {
         const { team, leader } = s.proposal;
+        const leaderVotes = !s.config.leaderApproves; // otherwise the leader's aye is taken as read
         if (!this.partial.teamVotes) {
           const votes = {}, remarks = {};
-          await Promise.all(R.alive(s).filter((p) => p.id !== human).map(async (p) => {
+          await Promise.all(R.alive(s).filter((p) => p.id !== human && (leaderVotes || p.id !== leader)).map(async (p) => {
             const r = await this.ai[p.id].voteTeam(this.ctxFor(p.id, { team, leader }), this);
             votes[p.id] = r.approve; remarks[p.id] = r.remark;
           }));
+          if (!leaderVotes) votes[leader] = true;
           this.partial.teamVotes = { votes, remarks };
         }
         const tv = this.partial.teamVotes;
@@ -526,7 +539,7 @@ export class GameSession {
         }
         this.partial = {};
         R.endNight(s);
-        this.emit({ type: "day", day: s.day, alive: this.aliveIds() });
+        this.emit({ type: "day", day: s.day, alive: this.aliveIds(), leader: R.leaderOf(s).id, size: R.teamSize(s) });
         // The client goes straight to the castle on the day event, so the
         // morning must already be pending when the bell rings.
         if (this.humanAlive()) { this.pending = { type: "morning" }; this.startMorning(); }

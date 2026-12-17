@@ -6,8 +6,8 @@ const list = (ids) => (ids.length ? ids.join(", ") : "nobody");
 
 export function narrateEvent(e) {
   switch (e.type) {
-    case "day": return `Day ${e.day}. ${e.alive.length} guests remain: ${list(e.alive)}.`;
-    case "leader": return `${e.leader} leads today's mission (team of ${e.size}).`;
+    case "day": return `Day ${e.day}. ${e.alive.length} guests remain: ${list(e.alive)}.` + (e.leader ? ` ${e.leader} will lead today's mission (team of ${e.size}).` : "");
+    case "leader": return `The bell rings. ${e.leader} takes the lead (team of ${e.size}).`;
     case "propose": return `${e.leader} proposes ${list(e.team)}.` + (e.reason ? ` "${e.reason}"` : "");
     case "teamVote": {
       const ayes = e.order.filter((id) => e.votes[id]);

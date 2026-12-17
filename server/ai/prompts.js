@@ -13,10 +13,10 @@ import { cacheControl } from "./llm.js";
 export function rulesSummary(cfg) {
   return [
     `There are ${cfg.players} guests. ${cfg.traitors} of them are traitors, secretly working together; the rest are loyal and do not know who is who.`,
-    `Each day: a rotating leader proposes a mission team; everyone votes approve or reject in public. A rejected proposal passes the lead to the next guest. ${cfg.rejectionsWin ? `If ${cfg.maxRejections} proposals in a row are rejected, the castle has failed to agree and the traitors win the game outright.` : `${cfg.maxRejections} rejections in a row forfeit the mission (it counts as a failure).`}`,
+    `Each day: a rotating leader proposes a mission team; everyone votes approve or reject at the same time, and the votes are then read out in seat order with their remarks. ${cfg.leaderApproves ? "The leader's own vote is always approve. " : ""}A rejected proposal passes the lead to the next guest. ${cfg.rejectionsWin ? `If ${cfg.maxRejections} proposals in a row are rejected, the castle has failed to agree and the traitors win the game outright.` : `${cfg.maxRejections} rejections in a row forfeit the mission (it counts as a failure).`}`,
     "An approved team plays cards in secret: loyal players must play SUCCESS; a traitor may play SUCCESS or SABOTAGE. A single sabotage fails the mission. The number of sabotage cards is revealed, not who played them.",
     `First side to ${cfg.missionsToWin} mission results wins: ${cfg.missionsToWin} successes for the loyal, ${cfg.missionsToWin} failures for the traitors. ${cfg.rejectionsWin ? `The only other way the game ends is ${cfg.maxRejections} rejected proposals in a row, which is a traitor win.` : "Nothing else ends the game."}`,
-    "After every mission, the round table: each guest speaks once in turn, then everyone votes in public to banish one guest. Most votes is banished and their true role is revealed to all. A tie goes to a revote between the tied guests (who do not vote); a second tie is settled by lot.",
+    "After every mission, the round table: each guest speaks once in turn, then everyone votes to banish one guest. The votes are cast at the same time, so nobody sees another's vote before casting their own; they are read out afterwards in seat order with their reasons. Most votes is banished and their true role is revealed to all. A tie goes to a revote between the tied guests (who do not vote); a second tie is settled by lot.",
     "One guest is banished every day without exception. There is no way to banish nobody and no abstaining: 'nothing worth a banishment tonight' is not a position, because someone will still go, chosen by whoever did think about it.",
     "Banishment does not end the game. A banished guest is simply gone. Team sizes shrink as guests leave.",
     "Each morning guests talk in pairs about the castle. Those talks are meant to be private, but voices carry in an old house: a guest passing by may catch a line, and anything said can be repeated at the table. Each night every guest reflects alone on the day, and the traitors meet in secret to plan; that meeting alone is truly safe from other ears.",
@@ -223,11 +223,11 @@ export const QUESTIONS = {
     + (traitor ? " Then look at yourself from the outside: what in the record points at you or your fellows, and what story covers it tomorrow?" : "")
     + ` Answer with note (your conclusions in up to six plain sentences, written for yourself to read tomorrow) and suspicion for each of: ${names.join(", ")}.`,
 
-  conclave: ({ fellows, absent = [], last = false, murder = [] }) =>
+  conclave: ({ fellows, absent = [], last = false, murder = [], noMurder = false }) =>
     `[NOW] The conclave. It is night and you are meeting your fellow traitor${fellows.length === 1 ? "" : "s"} ${fellows.join(" and ")} in secret.`
     + (absent.length ? ` ${absent.join(" and ")} could not slip away tonight.` : "")
     + " Nobody else can hear and nobody will ever know. Speak plainly to each other: how the day went, who is closest to catching you, whom to steer the table towards tomorrow, who should be on teams and who sabotages, and what each of you will say. Answer what your fellows have just said before adding your own point."
-    + (murder.length ? ` You will also kill one loyal guest before dawn, so settle between you which of ${murder.join(", ")} it should be.` : "")
+    + (murder.length ? ` You will also kill one loyal guest before dawn, so settle between you which of ${murder.join(", ")} it should be.` : noMurder ? " There is no murder tonight, so do not waste the candle choosing a victim." : "")
     + " Answer with reply (what you say to them, one to four sentences)."
     + (last ? " This is your last word tonight, so also answer with a note holding the plan as you understand it, in one or two lines." : ""),
 

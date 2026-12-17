@@ -16,7 +16,7 @@ if (s.standIn) s.ai[s.standIn.id] = s.standIn; // autoplay --ai: the AI in the h
 const st = s.state;
 console.log(`${path.basename(file)}: ${s.model}, day ${st.day}, ${st.phase}, score loyal ${st.score.loyal} traitors ${st.score.traitor}${st.winner ? `, ${st.winner} won` : ""}.`);
 const killed = new Set((st.murdered || []).map((m) => m.id));
-console.log(st.players.map((p) => `${p.id} (${p.role}${p.alive ? "" : killed.has(p.id) ? ", murdered" : ", banished"})`).join(", "));
+console.log(st.players.map((p) => `${p.id} (${p.role}${p.alive ? "" : killed.has(p.id) ? ", murdered" : ", banished"}${s.ai[p.id]?.model ? `, ${s.ai[p.id].model}` : ""})`).join(", "));
 const u = s.usage;
 console.log(`${u.calls} calls, ${u.input} in / ${u.cacheRead} cache read / ${u.cacheWrite} cache write / ${u.output} out; ${(s.warnings || []).length} fallbacks.`);
 

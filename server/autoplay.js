@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { GameSession, botAnswer, aiAnswer, envConfig } from "./game/session.js";
 import { narrate, narrateEvent } from "./game/narrate.js";
 import { AiPlayer } from "./ai/player.js";
-import { DEFAULT_MODEL, EFFORT, estimateCost } from "./ai/llm.js";
+import { DEFAULT_MODEL, EFFORT, estimateCost, modelMix } from "./ai/llm.js";
 import * as R from "./game/rules.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -110,7 +110,8 @@ async function playOne(n) {
   return { winner: session.state.winner, days: session.state.day, calls: u.calls, refusals, cost, secs, humanRole: human.role, humanOut: human.alive ? "" : murdered ? ", murdered" : ", banished" };
 }
 
-console.log(`Model ${mock ? "(mock)" : model}, effort ${EFFORT}, ${games} game${games === 1 ? "" : "s"}.`);
+const mix = modelMix();
+console.log(`Model ${mock ? "(mock)" : model}${!mock && mix.seats ? ` (${mix.seats} seats on ${mix.model})` : ""}, effort ${EFFORT}, ${games} game${games === 1 ? "" : "s"}.`);
 const results = [];
 for (let i = 1; i <= games; i++) results.push(await playOne(i));
 

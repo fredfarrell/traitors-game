@@ -16,6 +16,7 @@ export const DEFAULT_CONFIG = {
   missionsToWin: 3,
   maxRejections: 3,          // the Nth consecutive rejection ends the mission...
   rejectionsWin: true,       // ...as an outright traitor win (false: it counts as a failed mission)
+  leaderApproves: true,      // the leader's own vote on their proposal is always approve
   teamSizes: { 8: 3, 7: 3, 6: 2, 5: 2, 4: 2, 3: 2, 2: 1 },
   revealOnBanish: true,
   murders: true,             // at night the traitors kill one loyal guest (set false to play without)
@@ -100,9 +101,11 @@ export function propose(s, team) {
   return s;
 }
 
-// votes: { [id]: true|false } for every living player
+// votes: { [id]: true|false } for every living player. With leaderApproves
+// the leader's vote is approve whatever was passed (or if it was left out).
 export function voteTeam(s, votes) {
   expect(s, "teamVote");
+  if (s.config.leaderApproves) votes = { ...votes, [s.proposal.leader]: true };
   const living = alive(s);
   for (const p of living) if (typeof votes[p.id] !== "boolean") throw new Error(`missing team vote from ${p.id}`);
   const ayes = living.filter((p) => votes[p.id]).length;
