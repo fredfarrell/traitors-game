@@ -3,8 +3,8 @@
 //
 //   node server/autoplay.js              AI guests through the LLM, human seat
 //                                        answered by the heuristic bot (needs a key)
-//   node server/autoplay.js --ai         all eight seats played by AIs (Hamish
-//                                        takes the human's seat)
+//   node server/autoplay.js --ai         every seat played by AIs (the first spare
+//                                        guest, Isla at nine seats, takes the human's)
 //   node server/autoplay.js --mock       no API: every AI decision falls back to the bots
 //
 // Options: --games N (default 1), --model ID, --quiet (summary only),
@@ -18,7 +18,7 @@ import "./env.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { GameSession, botAnswer, aiAnswer, envConfig } from "./game/session.js";
+import { GameSession, botAnswer, aiAnswer, envConfig, AI_NAMES } from "./game/session.js";
 import { narrate, narrateEvent } from "./game/narrate.js";
 import { AiPlayer } from "./ai/player.js";
 import { DEFAULT_MODEL, EFFORT, estimateCost, modelMix } from "./ai/llm.js";
@@ -50,11 +50,13 @@ await fs.mkdir(GAMES_DIR, { recursive: true });
 
 async function playOne(n) {
   const config = { ...envConfig(), ...(flag("no-murders") ? { murders: false } : {}) };
-  const session = GameSession.create({ humanName: allAi ? "Hamish" : "Morgan", personas, config, model: mock ? "mock-model" : model, allAi });
+  // The stand-in for the human seat is the first AI name not already at the table.
+  const standName = AI_NAMES[(config.players ?? R.DEFAULT_CONFIG.players) - 1] || "Isla";
+  const session = GameSession.create({ humanName: allAi ? standName : "Morgan", personas, config, model: mock ? "mock-model" : model, allAi });
   session.apiKey = mock ? "mock" : process.env.ANTHROPIC_API_KEY;
   const human = session.human;
   const stand = allAi ? new AiPlayer({
-    id: human.id, persona: personas.hamish, role: human.role,
+    id: human.id, persona: personas[standName.toLowerCase()] || `# ${standName}\n\nA guest.`, role: human.role,
     fellows: human.role === "traitor" ? R.traitorsOf(session.state).map((t) => t.id).filter((t) => t !== human.id) : [],
   }) : null;
   session.standIn = stand; // so the stand-in also talks in the mornings, dreams and attends the conclave

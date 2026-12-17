@@ -1,6 +1,6 @@
 # Traitors at Glenmorrow Castle
 
-A social deduction game: you and seven AI guests, three of them traitors.
+A social deduction game: you and eight AI guests, three of them traitors.
 Missions that can be sabotaged (Avalon), a round table that banishes one
 guest a day (The Traitors), and free-text conversations with every guest.
 
@@ -15,7 +15,7 @@ browser's localStorage. Leave it blank to use the server's `ANTHROPIC_API_KEY`
 environment variable instead. The AI players default to `claude-opus-5-5`;
 set `TRAITORS_MODEL` on the server, or `localStorage.setItem("traitors-model",
 "claude-sonnet-5-5")` in the browser, to change it. For variety two of the
-seven guests (chosen at random each game) are played by `claude-sonnet-5-5`
+eight guests (chosen at random each game) are played by `claude-sonnet-5-5`
 instead; `TRAITORS_ALT_SEATS` and `TRAITORS_ALT_MODEL` change how many and
 which, `TRAITORS_ALT_SEATS=0` turns it off.
 
@@ -61,14 +61,20 @@ out of a conversation.
   seed), and guests appear whatever their side, so it gives nothing away.
   Beside it is a reminder of every mission so far (leader, team, result)
   and who has left the castle. The vignettes are painted in `src/night.js`.
-- Murder: from the second night on, the traitors kill one loyal guest, who
-  is found at dawn (so the table knows the victim was loyal). Each traitor
-  names a guest and the most named dies; if you are a traitor you get a
-  vote too, after seeing what your fellows chose. No murder once it would
-  leave fewer than four guests. To play without murders put
-  `TRAITORS_MURDERS=0` in `.env` (or the shell) before starting a new game;
-  `TRAITORS_MURDER_FIRST_NIGHT=1` starts them a night earlier.
+- Murder: every night, starting with the first (after the first mission
+  and banishment), the traitors kill one loyal guest, who is found at dawn
+  (so the table knows the victim was loyal). Each traitor names a guest and
+  the most named dies; if you are a traitor you get a vote too, after seeing
+  what your fellows chose. No murder once it would leave fewer than four
+  guests, which with nine at the table means two murders in a game that
+  lasts. To play without murders put `TRAITORS_MURDERS=0` in `.env` (or the
+  shell) before starting a new game; `TRAITORS_MURDER_FIRST_NIGHT=2` holds
+  them off until the second night.
 - First to three missions wins. If you are banished you watch the rest.
+- The table seats nine (you and eight guests); `TRAITORS_PLAYERS=8` sets
+  the old eight-seat table. On the bots, nine seats with murders from the
+  first night come out at about 44% loyal wins, eight seats with murders
+  from the second night at about 50%.
 
 The journal (J) has three pages: the record; the table, a grid of every
 proposal and vote per guest plus a suspicion score of your own per guest
@@ -81,7 +87,7 @@ have overheard and, for a traitor, the conclaves.
     npm run sim -- 4000           # balance simulator with scripted bots
     npm run autoplay              # a whole game in the terminal: AI guests,
                                   # your seat played by the scripted bot
-    npm run autoplay -- --ai      # all eight seats AI (Hamish takes yours)
+    npm run autoplay -- --ai      # every seat AI (Isla takes yours)
     npm run autoplay -- --ai --games 3 --quiet   # several, summary table only
     npm run autoplay -- --mock    # no API calls at all (bots stand in)
     npm run autoplay -- --ai --no-murders        # the same without night murders
@@ -105,10 +111,10 @@ finished game, in the browser or autoplay, is kept under `data/games/` as
 JSON plus a readable transcript. `TRAITORS_EFFORT` (default `medium`) sets
 the one effort level used for every AI call. Prompts are cached for an hour
 by default (`TRAITORS_CACHE_TTL=5m` for the cheaper short cache, which
-autoplay uses). Each day costs about 20 calls for the table plus, since M3,
-roughly 12 for the morning conversations, 7 for the dreams and up to 6 for
-the conclave; see the figure printed at the end of an autoplay game for the
-current cost on Opus 5.5.
+autoplay uses). Each day costs about 20 to 25 calls for the table plus,
+since M3, roughly 16 for the morning conversations, one dream per guest and
+up to 6 for the conclave; see the figure printed at the end of an autoplay
+game for the current cost on Opus 5.5 (about $4 to $5 a game).
 
 ## Layout
 
@@ -119,7 +125,7 @@ current cost on Opus 5.5.
     server/game/narrate.js   the public record as prose (journal + AI prompts)
     server/game/bots.js      scripted bots: balance testing and fallbacks
     server/ai/               LLM wrapper, prompts, the AI player + notebook
-    server/personas/*.md     the seven guests (edit freely)
+    server/personas/*.md     the guests (edit freely); Isla only plays in autoplay --ai
     src/                     Phaser client: castle, table, UI, title, game over
     src/night.js             the night reel: bedtime vignettes + mission summary
     data/save.json           the current game (deleted on "new game")

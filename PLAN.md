@@ -6,8 +6,8 @@ at the conclave) 2026-12-16 (see the results sections below). Next: polish
 
 ## Pitch
 
-One human and seven AI players are guests at a castle. Three of the eight
-are traitors. Each day the group sends a team on a mission that traitors can
+One human and eight AI players are guests at a castle (seven until
+2026-12-17). Three of the nine are traitors. Each day the group sends a team on a mission that traitors can
 secretly sabotage (Avalon / The Resistance), then everyone sits at the round
 table and votes one person out, whose role is revealed (The Traitors). In
 between, the human walks the castle as a pixel sprite and talks to anyone
@@ -17,7 +17,7 @@ No Merlin, no special roles in v1. Just loyal and traitor.
 
 ## Rules (v1, all numbers are knobs in `rules.js`)
 
-- PLAYERS: 8 (1 human + 7 AI). TRAITORS: 3. Traitors know each other.
+- PLAYERS: 9 (1 human + 8 AI; was 8 until 2026-12-17). TRAITORS: 3. Traitors know each other.
 - The human's role is random from M4 onward. Before that, always loyal.
 - A DAY has four phases:
   1. MORNING — free roaming. Talk to anyone one-on-one. AI players also
@@ -354,6 +354,33 @@ on rejections. Issues and what was done:
   AI seats per game are now played by a second model (`TRAITORS_ALT_MODEL`,
   default `claude-sonnet-5-5`; `TRAITORS_ALT_SEATS`, default 2). Usage is
   kept per model so the cost estimate stays right.
+
+## Nine seats and a first-night murder (2026-12-17)
+
+Playtest (human traitor, traitors won 3-2): the game was decided when the
+table reached four guests with two traitors, and after night 2 no murder
+could fall because the floor of four blocked it. The night-1 murder is not
+blind: night 1 follows the first mission and the first banishment, so the
+traitors can take a member of a clean team.
+
+Decided: 9 players, 3 traitors, murders from night 1, team of 3 on day 1
+(the fallback would have made it 4). Hamish takes the eighth AI seat; Isla
+is the new stand-in for `autoplay --ai`. `TRAITORS_PLAYERS=8` and
+`TRAITORS_MURDER_FIRST_NIGHT=2` restore the old table.
+
+Simulator, heuristic bots, 4000 games each (rules as of this date, so the
+8-seat baseline is lower than the 55% recorded for M3):
+
+| variant                                   | loyal win | murders |
+| ----------------------------------------- | --------- | ------- |
+| 8 players, murders from night 2 (old)     | 50%       | 1       |
+| 8 players, murders from night 1           | 25%       | 1.9     |
+| 9 players, murders from night 2           | 48%       | 1.6     |
+| 9 players, murders from night 1, team9=4  | 43%       | 2       |
+| 9 players, murders from night 1, team9=3  | 44%       | 2       |
+
+The real AI loyal have run ahead of the bots, so the extra pressure is
+meant for them. Watch the first few games for the loyal win rate.
 
 ## Open questions
 

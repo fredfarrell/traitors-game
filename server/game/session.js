@@ -19,8 +19,9 @@ const CONCLAVE_TURNS = 5; // lines a human traitor may speak at one conclave (ea
 const MOCK_LINES = ["Did you sleep, $? I did not.", "Not a wink. That vote sat badly with me.", "Keep your eyes on the ones who talk least.", "I will. And you keep yours on the ones who talk most."];
 
 // Rule switches from the environment (.env or the shell), applied to new games:
+//   TRAITORS_PLAYERS=8             seats at the table including yours (default 9; 5 to 10)
 //   TRAITORS_MURDERS=0             play without night murders
-//   TRAITORS_MURDER_FIRST_NIGHT=1  murders start on this night (default 2)
+//   TRAITORS_MURDER_FIRST_NIGHT=2  murders start on this night (default 1)
 //   TRAITORS_REJECTIONS_WIN=0      a third rejection fails the mission instead of ending the game
 //   TRAITORS_LEADER_APPROVES=0     the leader votes on their own proposal like everyone else
 // (TRAITORS_ALT_MODEL / TRAITORS_ALT_SEATS, the second model at the table, are read in ai/llm.js.)
@@ -35,6 +36,8 @@ export function envConfig() {
   if (la) c.leaderApproves = off(la);
   const first = Number(process.env.TRAITORS_MURDER_FIRST_NIGHT);
   if (first >= 1) c.murderFirstNight = Math.round(first);
+  const players = Number(process.env.TRAITORS_PLAYERS);
+  if (players >= 5 && players <= AI_NAMES.length + 1) c.players = Math.round(players);
   return c;
 }
 

@@ -2,8 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as R from "./rules.js";
 
+// Most tests play an eight-seat table (the original default); the defaults
+// themselves are checked in their own test below.
 const IDS = ["a", "b", "c", "d", "e", "f", "g", "h"];
-const fresh = (seed = 7) => R.newGame(IDS, {}, R.seededRng(seed));
+const fresh = (seed = 7, config = {}) => R.newGame(IDS, { players: 8, ...config }, R.seededRng(seed));
 const allVotes = (s, val) => Object.fromEntries(R.alive(s).map((p) => [p.id, typeof val === "function" ? val(p) : val]));
 
 test("new game has the right roles and starts on day 1 morning", () => {
@@ -66,7 +68,7 @@ test("three rejections in a row hand the traitors the game", () => {
 });
 
 test("with rejectionsWin off, three rejections lose the mission and rotate the leader", () => {
-  const s = R.newGame(IDS, { rejectionsWin: false }, R.seededRng(7));
+  const s = fresh(7, { rejectionsWin: false });
   rejectThrice(s);
   assert.equal(s.winner, null);
   assert.equal(s.score.traitor, 1);
@@ -96,7 +98,7 @@ test("the leader's own vote is approve, even when left out or cast against", () 
 });
 
 test("with leaderApproves off, every living player must vote", () => {
-  const s = R.newGame(IDS, { leaderApproves: false }, R.seededRng(7));
+  const s = fresh(7, { leaderApproves: false });
   R.endMorning(s);
   const leader = R.leaderOf(s).id;
   R.propose(s, [leader, ...R.alive(s).filter((p) => p.id !== leader).slice(0, 2).map((p) => p.id)]);
@@ -153,14 +155,14 @@ test("game ends when a side reaches three missions", () => {
   assert.equal(s.phase, "over");
 });
 
-test("murder: off by flag, not before the second night, loyal victims only, and never below four guests", () => {
-  const off = R.newGame(IDS, { murders: false }, R.seededRng(7));
+test("murder: off by flag, not before the first allowed night, loyal victims only, and never below four guests", () => {
+  const off = fresh(7, { murders: false });
   off.day = 2; off.phase = "night";
   assert.deepEqual(R.murderCandidates(off), []);
 
-  const s = fresh();
+  const s = fresh(7, { murderFirstNight: 2 });
   s.phase = "night";
-  assert.deepEqual(R.murderCandidates(s), []); // night 1
+  assert.deepEqual(R.murderCandidates(s), []); // night 1, a night too early
   s.day = 2;
   const loyal = s.players.filter((p) => p.role === "loyal").map((p) => p.id);
   const traitor = R.traitorsOf(s)[0].id;
@@ -181,6 +183,24 @@ test("murder: off by flag, not before the second night, loyal victims only, and 
   t.day = 2; t.phase = "night";
   for (const p of R.traitorsOf(t)) p.alive = false;
   assert.deepEqual(R.murderCandidates(t), []);
+});
+
+test("defaults: nine guests, a team of three on day one, and room for two murders from the first night", () => {
+  const s = R.newGame([...IDS, "i"], {}, R.seededRng(7));
+  assert.equal(s.players.length, 9);
+  assert.equal(R.traitorsOf(s).length, 3);
+  assert.equal(R.teamSize(s), 3);
+  s.phase = "night";
+  const loyal = s.players.filter((p) => p.role === "loyal").map((p) => p.id);
+  assert.deepEqual(R.murderCandidates(s), loyal); // night 1, after the first mission
+  // day 3 night: three banished and one murdered leaves five, so a second murder fits
+  R.player(s, loyal[0]).alive = false;
+  for (const id of loyal.slice(1, 4)) R.player(s, id).alive = false;
+  s.day = 3;
+  assert.equal(R.alive(s).length, 5);
+  assert.equal(R.murderCandidates(s).length, loyal.length - 4);
+  R.player(s, loyal[4]).alive = false;
+  assert.deepEqual(R.murderCandidates(s), []); // four left: a murder would leave three
 });
 
 test("public view hides living roles and shows banished ones", () => {

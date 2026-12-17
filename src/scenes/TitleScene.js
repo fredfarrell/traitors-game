@@ -4,7 +4,7 @@ import { ask } from "../input.js";
 import { setSnap, listOf, COLORS, FONT } from "../state.js";
 
 const BLURB = [
-  "A storm has closed the roads to Glenmorrow Castle. Eight guests, one long table,",
+  "A storm has closed the roads to Glenmorrow Castle. Nine guests, one long table,",
   "and three of you are traitors.",
   "",
   "Each day the leader names a team for a mission. Everyone votes. The team plays its",
