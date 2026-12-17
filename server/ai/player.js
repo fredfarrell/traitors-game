@@ -203,6 +203,12 @@ export class AiPlayer {
     return this.ask("conclave", { fellows, absent, last, murder, noMurder }, session, extra);
   }
 
+  // After a conclave the human closed: no more talk, just the plan note.
+  async conclavePlan(lines, session) {
+    const extra = AiPlayer.history(this.id, lines, "You gather in the dark.");
+    return this.ask("conclave", { fellows: [], over: true }, session, extra);
+  }
+
   // Name tonight's victim. Asked after the conclave, whose transcript is
   // already in the notebook, so the traitors keep to what they agreed.
   async murderPick(ctx, session) {

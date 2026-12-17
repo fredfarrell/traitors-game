@@ -283,8 +283,9 @@ export class GameSession {
 
   // One pass of the turret conclave. The fellows open; every line the human
   // types (recorded by act(), up to CONCLAVE_TURNS of them) gets an answer
-  // from each fellow; when the human retires each fellow has a last word and
-  // the meeting is filed in the fellows' notebooks and the human's journal.
+  // from each fellow; when the human retires each fellow writes down the plan
+  // (no last word) and the meeting is filed in the fellows' notebooks and the
+  // human's journal.
   // Returns true once the meeting is over, false while the human is wanted.
   async humanConclaveStep() {
     const s = this.state, day = s.day, human = this.humanId;
@@ -292,27 +293,34 @@ export class GameSession {
     const ids = fellows.map((m) => m.id);
     const murder = R.murderCandidates(s);
     const c = (this.partial.conclave ||= { day, lines: [], turns: 0, said: null, opened: false, closed: false, filed: false });
-    const speak = async (m, last) => {
+    const speak = async (m) => {
       try {
-        const data = await m.conclaveLine([...ids.filter((x) => x !== m.id), human], [], c.lines, this, last, murder, s.config.murders && !murder.length);
+        const data = await m.conclaveLine([...ids.filter((x) => x !== m.id), human], [], c.lines, this, false, murder, s.config.murders && !murder.length);
         const text = (data.reply || "").trim();
         if (text) c.lines.push({ speaker: m.id, text });
-        if (last) m.absorb({ note: data.note }, day, null, "plan");
       } catch (e) {
         this.warn(m.id, "conclave", e);
       }
     };
-    if (!c.opened) { for (const m of fellows) await speak(m, false); c.opened = true; }
+    const plan = async (m) => {
+      try {
+        const data = await m.conclavePlan(c.lines, this);
+        m.absorb({ note: data.note }, day, null, "plan");
+      } catch (e) {
+        this.warn(m.id, "conclave", e);
+      }
+    };
+    if (!c.opened) { for (const m of fellows) await speak(m); c.opened = true; }
     if (c.said) {
       c.lines.push({ speaker: human, text: c.said });
       c.said = null;
       c.turns += 1;
-      for (const m of fellows) await speak(m, false);
+      for (const m of fellows) await speak(m);
     }
     const request = (extra) => { this.pending = { type: "conclave", fellows: ids, lines: c.lines, murder, turnsLeft: Math.max(0, CONCLAVE_TURNS - c.turns), ...extra }; };
     if (!c.closed) { request({ closed: false }); return false; }
     if (!c.filed) {
-      for (const m of fellows) await speak(m, true);
+      await Promise.all(fellows.map(plan));
       for (const m of fellows) m.notebook.conclave = { day, lines: [...c.lines] };
       this.conclaves.push({ day, members: [...ids, human], lines: [...c.lines] });
       c.filed = true;

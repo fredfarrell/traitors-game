@@ -223,8 +223,9 @@ export const QUESTIONS = {
     + (traitor ? " Then look at yourself from the outside: what in the record points at you or your fellows, and what story covers it tomorrow?" : "")
     + ` Answer with note (your conclusions in up to six plain sentences, written for yourself to read tomorrow) and suspicion for each of: ${names.join(", ")}.`,
 
-  conclave: ({ fellows, absent = [], last = false, murder = [], noMurder = false }) =>
-    `[NOW] The conclave. It is night and you are meeting your fellow traitor${fellows.length === 1 ? "" : "s"} ${fellows.join(" and ")} in secret.`
+  conclave: ({ fellows, absent = [], last = false, murder = [], noMurder = false, over = false }) => over
+    ? `[NOW] The conclave is over: the candle is out and you have all slipped back down the turret stair. Say nothing more (leave reply empty). Answer with a note holding the plan as you understand it from what was said, in one or two lines.`
+    : `[NOW] The conclave. It is night and you are meeting your fellow traitor${fellows.length === 1 ? "" : "s"} ${fellows.join(" and ")} in secret.`
     + (absent.length ? ` ${absent.join(" and ")} could not slip away tonight.` : "")
     + " Nobody else can hear and nobody will ever know. Speak plainly to each other: how the day went, who is closest to catching you, whom to steer the table towards tomorrow, who should be on teams and who sabotages, and what each of you will say. Answer what your fellows have just said before adding your own point."
     + (murder.length ? ` You will also kill one loyal guest before dawn, so settle between you which of ${murder.join(", ")} it should be.` : noMurder ? " There is no murder tonight, so do not waste the candle choosing a victim." : "")
