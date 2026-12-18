@@ -13,7 +13,7 @@ const NAMES = ["You", "Agnes", "Bram", "Cora", "Dougal", "Elspeth", "Fergus", "G
 
 export function simulate({ games = 2000, loyalBot = "heuristic", traitorBot = "heuristic", config = {}, options = {}, seed = 1 }) {
   const rng = seededRng(seed);
-  const n = config.players ?? 8;
+  const n = config.players ?? DEFAULT_CONFIG.players;
   const ids = NAMES.slice(0, n);
   const st = {
     games, loyalWins: 0, traitorWins: 0, days: [], traitorsCaught: [], loyalBanished: [],

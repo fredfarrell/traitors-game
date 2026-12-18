@@ -10,15 +10,25 @@
 import { narrate } from "../game/narrate.js";
 import { cacheControl } from "./llm.js";
 
+// The ways the game ends other than on missions, as one sentence.
+function otherEnds(cfg) {
+  const ends = [
+    cfg.rejectionsWin && `${cfg.maxRejections} rejected proposals in a row, which is a traitor win`,
+    cfg.traitorsGoneWin && "the banishment of the last traitor, which is a loyal win",
+  ].filter(Boolean);
+  if (!ends.length) return "Nothing else ends the game.";
+  return `The only other ${ends.length > 1 ? "ways the game ends are" : "way the game ends is"} ${ends.join(", and ")}.`;
+}
+
 export function rulesSummary(cfg) {
   return [
     `There are ${cfg.players} guests. ${cfg.traitors} of them are traitors, secretly working together; the rest are loyal and do not know who is who.`,
     `Each day: a rotating leader proposes a mission team; everyone votes approve or reject at the same time, and the votes are then read out in seat order with their remarks. ${cfg.leaderApproves ? "The leader's own vote is always approve. " : ""}A rejected proposal passes the lead to the next guest. ${cfg.rejectionsWin ? `If ${cfg.maxRejections} proposals in a row are rejected, the castle has failed to agree and the traitors win the game outright.` : `${cfg.maxRejections} rejections in a row forfeit the mission (it counts as a failure).`}`,
     "An approved team plays cards in secret: loyal players must play SUCCESS; a traitor may play SUCCESS or SABOTAGE. A single sabotage fails the mission. The number of sabotage cards is revealed, not who played them.",
-    `First side to ${cfg.missionsToWin} mission results wins: ${cfg.missionsToWin} successes for the loyal, ${cfg.missionsToWin} failures for the traitors. ${cfg.rejectionsWin ? `The only other way the game ends is ${cfg.maxRejections} rejected proposals in a row, which is a traitor win.` : "Nothing else ends the game."}`,
+    `First side to ${cfg.missionsToWin} mission results wins: ${cfg.missionsToWin} successes for the loyal, ${cfg.missionsToWin} failures for the traitors. ${otherEnds(cfg)}`,
     "After every mission, the round table: each guest speaks once in turn, then everyone votes to banish one guest. The votes are cast at the same time, so nobody sees another's vote before casting their own; they are read out afterwards in seat order with their reasons. Most votes is banished and their true role is revealed to all. A tie goes to a revote between the tied guests (who do not vote); a second tie is settled by lot.",
     "One guest is banished every day without exception. There is no way to banish nobody and no abstaining: 'nothing worth a banishment tonight' is not a position, because someone will still go, chosen by whoever did think about it.",
-    "Banishment does not end the game. A banished guest is simply gone. Team sizes shrink as guests leave.",
+    `${cfg.traitorsGoneWin ? "Banishing a loyal guest does not end the game" : "Banishment does not end the game"}. A banished guest is simply gone. Team sizes shrink as guests leave.`,
     "Each morning guests talk in pairs about the castle. Those talks are meant to be private, but voices carry in an old house: a guest passing by may catch a line, and anything said can be repeated at the table. Each night every guest reflects alone on the day, and the traitors meet in secret to plan; that meeting alone is truly safe from other ears.",
     ...(cfg.murders ? [murderRule(cfg)] : []),
   ].join("\n");
@@ -31,7 +41,7 @@ function murderRule(cfg) {
 }
 
 const tacticsLoyal = (cfg) => [
-  "You are LOYAL. You win when three missions succeed. You cannot sabotage.",
+  `You are LOYAL. You win when three missions succeed${cfg.traitorsGoneWin ? ", or the moment the last traitor is banished" : ""}. You cannot sabotage.`,
   "Trust the record over charm: who was on failed missions, who approved them, who voted to keep suspects in.",
   "A guest who was on a failed mission is a suspect until explained.",
   "The team vote is yours to use. Rejecting a proposal is an ordinary move, not a tell: vote against any team you would not have picked yourself, and say why."
@@ -43,7 +53,7 @@ const tacticsLoyal = (cfg) => [
 
 const tacticsTraitor = (fellows, cfg) => [
   `You are a TRAITOR. Your fellow traitors are ${fellows.join(" and ")}; they know you are a traitor too. Everyone else is loyal.`,
-  `You win when three missions fail${cfg.rejectionsWin ? `, or the moment ${cfg.maxRejections} proposals in a row are rejected` : ""}. You lose if three missions succeed. ${cfg.rejectionsWin ? "Failed missions and a deadlocked table are the only things that win" : "Failed missions are the only thing that wins"}; staying alive matters only because it keeps you able to bring them about.`,
+  `You win when three missions fail${cfg.rejectionsWin ? `, or the moment ${cfg.maxRejections} proposals in a row are rejected` : ""}. You lose if three missions succeed${cfg.traitorsGoneWin ? " or every traitor is banished" : ""}. ${cfg.rejectionsWin ? "Failed missions and a deadlocked table are the only things that win" : "Failed missions are the only thing that wins"}; staying alive matters only because it keeps you able to bring them about.`,
   "The loyal need just three successes, so every mission you let pass is a third of the game given away, and seats are scarce: once a few guests have walked clean the table sends them again and you may never be picked a second time. When you are on a team, sabotage. Playing success to bank trust is almost always a mistake, because the trust is rarely spent before the game is over. If another traitor is on the same team, only the one earlier in seat order sabotages, so the fail count stays at one.",
   "Blame is a price worth paying. A failed mission still counts if you are banished for it that evening, and your fellows play on. Think about where the blame will land so that you have your story ready, not to talk yourself out of the sabotage. Once the loyal have two successes, fail every mission you can reach, whatever it costs you.",
   "Get traitors onto teams. As leader, propose a team with exactly one traitor on it that looks clean. Vote against teams with no traitor on them when you have a reason you can say aloud. Be careful, though: your fellows are reading the same team, and if the traitors all vote the same way, above all early on when there is little else on the record, that shared vote may be all the table needs."

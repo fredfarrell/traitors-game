@@ -16,7 +16,7 @@ export default class GameOverScene extends Phaser.Scene {
       fontFamily: FONT, fontSize: "44px", color: over.winner === "loyal" ? COLORS.good : COLORS.bad, fontStyle: "bold",
     }).setOrigin(0.5);
     this.add.text(480, 165, won ? "Your side carried the day." : "Your side was undone.", { fontFamily: FONT, fontSize: "18px", color: COLORS.text }).setOrigin(0.5);
-    this.add.text(480, 200, `Missions: loyal ${over.score.loyal}, traitors ${over.score.traitor}`, { fontFamily: FONT, fontSize: "15px", color: COLORS.dim }).setOrigin(0.5);
+    this.add.text(480, 200, `${over.allBanished ? "Every traitor has been banished. " : ""}Missions: loyal ${over.score.loyal}, traitors ${over.score.traitor}`, { fontFamily: FONT, fontSize: "15px", color: COLORS.dim }).setOrigin(0.5);
 
     const players = snap.view.players;
     const killed = new Set((snap.view.murdered || []).map((m) => m.id));

@@ -70,7 +70,9 @@ out of a conversation.
   lasts. To play without murders put `TRAITORS_MURDERS=0` in `.env` (or the
   shell) before starting a new game; `TRAITORS_MURDER_FIRST_NIGHT=2` holds
   them off until the second night.
-- First to three missions wins. If you are banished you watch the rest.
+- First to three missions wins. The game also ends, as a loyal win, the
+  moment the last traitor is banished (`TRAITORS_GONE_WIN=0` plays on to
+  three missions instead). If you are banished you watch the rest.
 - The table seats nine (you and eight guests); `TRAITORS_PLAYERS=8` sets
   the old eight-seat table. On the bots, nine seats with murders from the
   first night come out at about 44% loyal wins, eight seats with murders

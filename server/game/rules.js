@@ -7,7 +7,8 @@
 //   morning -> proposal -> teamVote -> (mission | back to proposal)
 //   -> roundTable -> banishVote -> night (-> murder) -> next day
 // The game ends on missions (first side to config.missionsToWin) or, with
-// rejectionsWin, when a day's third team proposal in a row is rejected.
+// rejectionsWin, when a day's third team proposal in a row is rejected, or,
+// with traitorsGoneWin, when the last traitor is banished.
 // The murdered are always loyal, so their role is public like the banished.
 
 export const DEFAULT_CONFIG = {
@@ -22,6 +23,7 @@ export const DEFAULT_CONFIG = {
   murders: true,             // at night the traitors kill one loyal guest (set false to play without)
   murderFirstNight: 1,       // ...from this night on (night N follows day N, so night 1 knows the first mission)
   murderMinGuests: 4,        // ...unless that would leave fewer than this many guests alive
+  traitorsGoneWin: true,     // banishing the last traitor ends the game as a loyal win (false: play on to three missions)
 };
 
 export const PHASES = ["morning", "proposal", "teamVote", "mission", "roundTable", "banishVote", "revote", "night", "over"];
@@ -244,6 +246,11 @@ function finishBanish(s, id, record, line) {
   record.role = out.role;
   s.log.push(line + (s.config.revealOnBanish ? ` They were ${out.role.toUpperCase()}.` : ""));
   if (s.leader === out.seat) nextLeader(s);
+  if (s.config.traitorsGoneWin && !alive(s).some((p) => p.role === "traitor")) {
+    s.winner = "loyal"; s.phase = "over";
+    s.log.push("Every traitor has been banished. The loyal win.");
+    return s;
+  }
   s.phase = "night";
   return s;
 }

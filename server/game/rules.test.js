@@ -155,6 +155,21 @@ test("game ends when a side reaches three missions", () => {
   assert.equal(s.phase, "over");
 });
 
+test("banishing the last traitor ends the game as a loyal win, unless switched off", () => {
+  for (const traitorsGoneWin of [true, false]) {
+    const s = fresh(7, { traitorsGoneWin });
+    const [last, ...rest] = R.traitorsOf(s);
+    for (const t of rest) t.alive = false; // one traitor left
+    s.phase = "banishVote";
+    const votes = {};
+    for (const p of R.alive(s)) votes[p.id] = p.id === last.id ? R.alive(s).find((q) => q.id !== last.id).id : last.id;
+    R.banish(s, votes);
+    assert.equal(last.alive, false);
+    if (traitorsGoneWin) { assert.equal(s.winner, "loyal"); assert.equal(s.phase, "over"); }
+    else { assert.equal(s.winner, null); assert.equal(s.phase, "night"); }
+  }
+});
+
 test("murder: off by flag, not before the first allowed night, loyal victims only, and never below four guests", () => {
   const off = fresh(7, { murders: false });
   off.day = 2; off.phase = "night";

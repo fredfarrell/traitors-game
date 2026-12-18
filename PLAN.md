@@ -406,8 +406,13 @@ all three, against 44% on the bots. Findings from the seats' reports:
   game 3 and caught a traitor in game 4. Kept by design.
 - The traitors murder whoever reads the record best, which works, but
   the table often reads the murder back to the traitor it protects.
-- After the last traitor is banished the game goes on until a third
-  success (game 4); all four survivors were unsure it was intended.
+- After the last traitor is banished the game went on until a third
+  success (game 4); all four survivors were unsure it was intended. Since
+  2026-12-18 banishing the last traitor ends the game as a loyal win
+  (`traitorsGoneWin`, on by default; `TRAITORS_GONE_WIN=0` plays on).
+  Bots: loyal 44% either way, games shorter (3.62 days against 3.86).
+  The user considered a Traitors-style fire pit finale at four guests
+  and dropped it as a poor fit with the mission win.
 - Fixed in the bridge: whole-number suspicion scores, a seat told why it
   left and who won. Fixed in the prompts: the note is "one line unless the
   question asks for more".

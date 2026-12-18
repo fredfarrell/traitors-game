@@ -24,6 +24,7 @@ const MOCK_LINES = ["Did you sleep, $? I did not.", "Not a wink. That vote sat b
 //   TRAITORS_MURDER_FIRST_NIGHT=2  murders start on this night (default 1)
 //   TRAITORS_REJECTIONS_WIN=0      a third rejection fails the mission instead of ending the game
 //   TRAITORS_LEADER_APPROVES=0     the leader votes on their own proposal like everyone else
+//   TRAITORS_GONE_WIN=0            play on to three missions after the last traitor is banished
 // (TRAITORS_ALT_MODEL / TRAITORS_ALT_SEATS, the second model at the table, are read in ai/llm.js.)
 export function envConfig() {
   const c = {};
@@ -34,6 +35,8 @@ export function envConfig() {
   if (rw) c.rejectionsWin = off(rw);
   const la = process.env.TRAITORS_LEADER_APPROVES;
   if (la) c.leaderApproves = off(la);
+  const tg = process.env.TRAITORS_GONE_WIN;
+  if (tg) c.traitorsGoneWin = off(tg);
   const first = Number(process.env.TRAITORS_MURDER_FIRST_NIGHT);
   if (first >= 1) c.murderFirstNight = Math.round(first);
   const players = Number(process.env.TRAITORS_PLAYERS);
@@ -399,7 +402,9 @@ export class GameSession {
     if (s.phase !== "over") return false;
     const roles = {};
     for (const p of s.players) roles[p.id] = p.role;
-    this.emit({ type: "over", winner: s.winner, roles, score: { ...s.score } });
+    // Ended by banishing the last traitor rather than on missions?
+    const allBanished = s.winner === "loyal" && s.score.loyal < s.config.missionsToWin;
+    this.emit({ type: "over", winner: s.winner, roles, score: { ...s.score }, ...(allBanished ? { allBanished } : {}) });
     this.pending = null;
     return true;
   }
@@ -520,12 +525,13 @@ export class GameSession {
           const rec = s.banished[s.banished.length - 1];
           this.emit({ type: "revote", order: voters, votes: b.votes, tally: rec.revote.tally, drawnByLot: rec.revote.drawnByLot });
           this.emitBanished(rec);
+          this.checkOver(); // the last traitor gone ends the game
         } else {
           R.banish(s, b.votes, Math.random);
           const rec = s.banished[s.banished.length - 1];
           this.emit({ type: "banishVote", order: voters, votes: b.votes, reasons: b.reasons, tally: rec.tally });
           if (s.phase === "revote") this.emit({ type: "tie", candidates: s.revote.candidates });
-          else this.emitBanished(rec);
+          else { this.emitBanished(rec); this.checkOver(); }
         }
         this.partial = {};
         return;
