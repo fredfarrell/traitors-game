@@ -28,12 +28,13 @@ function pending() {
 const t0 = Date.now();
 let file;
 while (!(file = pending())) {
-  if (exists(path.join(dir, "over"))) { console.log("OVER: the game has finished. Stop and give your report."); process.exit(0); }
+  // The seat's own file first: it says why (banished, murdered, or who won).
   if (exists(path.join(dir, "out", seat))) {
     const why = fs.readFileSync(path.join(dir, "out", seat), "utf8").trim();
-    console.log(`OUT: ${seat} has left the game and will not be asked anything more.${/^\d{4}-/.test(why) || !why ? "" : ` ${why}`} Stop and give your report.`);
+    console.log(`OUT: ${seat} will not be asked anything more.${/^\d{4}-/.test(why) || !why ? "" : ` ${why}`} Stop and give your report.`);
     process.exit(0);
   }
+  if (exists(path.join(dir, "over"))) { console.log("OVER: the game has finished. Stop and give your report."); process.exit(0); }
   if (Date.now() - t0 > timeout) { console.log(`WAITING: no question for ${seat} yet (${Math.round(timeout / 1000)}s). Run this command again.`); process.exit(0); }
   await sleep(1500);
 }
