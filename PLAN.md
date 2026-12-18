@@ -397,6 +397,38 @@ README), nine seats, murders from night 1. No fallbacks in any game.
 | 2    | Opus   | loyal 3-0  | 2 of 3            | 334 s | 110       |
 | 3    | Sonnet | loyal 3-1  | 2 of 3            | 427 s | 149       |
 | 4    | Sonnet | loyal 3-1  | 3 of 3            | 385 s | 142       |
+| 5    | human + API guests | loyal 2-2 | 3 of 3     |       |           |
+| 6    | Sonnet | loyal 1-2  | 3 of 3            | 416 s | 127       |
+| 7    | Sonnet | traitors 0-3 | 0 of 3          | 330 s | 124       |
+
+Game 5 was Fred's own game, against the API guests. Games 6 and 7 used the
+murder floor of two loyal guests (`murderMinLoyal`). Game 7 is the first
+traitor win: two loyal guests banished from failed teams, two murdered,
+and on day 3 the three traitors held three of five votes and approved
+Dougal's team of himself and Fergus.
+
+### Strategy notes for hard mode (2026-12-18)
+
+The lessons from games 2-7 are in `server/ai/strategy.js`, one list per
+side, given to the AI guests only in hard mode (title screen Tab,
+`TRAITORS_HARD=1`, autoplay `--hard`). Written as advice, not orders. The
+standard prompts are unchanged. Where they come from:
+
+- Loyal: what a card proves (games 6, 7: clean mission at 2 failures
+  clears the team; a failed team clears nobody); a loyal guest on a
+  failed team knows the traitor is among the others (games 5, 7); first-day
+  pile-ons on tone banished a loyal guest in games 3, 5 and 7; the voters
+  on a loyal banishment are the best lead (game 7, Elspeth saw it and was
+  murdered); count the table, since a traitor half wins (game 7); the
+  seat-seeker and the serial rejecter (games 5, 6).
+- Traitor: the "always sabotage" advice in the standard prompt cost a
+  traitor's seat three times when the card could only be theirs (game 6
+  Fergus leading, Greer on her own team; game 5 Greer on a pair); best
+  days are loyal banishing loyal (game 7); never all three on one loyal
+  name (games 2-4, 7); kill towards half the votes (game 7); a lone
+  traitor's rejection and seat-seeking give them away (games 5, 6).
+
+Not yet measured: hard-mode bridge games against standard ones.
 
 (Game 1 stopped early when the Fable seats ran out of usage.) Loyal won
 all three, against 44% on the bots. Findings from the seats' reports:

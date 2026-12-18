@@ -25,6 +25,7 @@ const MOCK_LINES = ["Did you sleep, $? I did not.", "Not a wink. That vote sat b
 //   TRAITORS_REJECTIONS_WIN=0      a third rejection fails the mission instead of ending the game
 //   TRAITORS_LEADER_APPROVES=0     the leader votes on their own proposal like everyone else
 //   TRAITORS_GONE_WIN=0            play on to three missions after the last traitor is banished
+//   TRAITORS_HARD=1                hard mode: the AI guests get strategy notes (server/ai/strategy.js)
 // (TRAITORS_ALT_MODEL / TRAITORS_ALT_SEATS, the second model at the table, are read in ai/llm.js.)
 export function envConfig() {
   const c = {};
@@ -37,6 +38,8 @@ export function envConfig() {
   if (la) c.leaderApproves = off(la);
   const tg = process.env.TRAITORS_GONE_WIN;
   if (tg) c.traitorsGoneWin = off(tg);
+  const hard = process.env.TRAITORS_HARD;
+  if (hard) c.hardMode = off(hard);
   const first = Number(process.env.TRAITORS_MURDER_FIRST_NIGHT);
   if (first >= 1) c.murderFirstNight = Math.round(first);
   const players = Number(process.env.TRAITORS_PLAYERS);

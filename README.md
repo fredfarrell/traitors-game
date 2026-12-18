@@ -24,7 +24,13 @@ in the browser console and reload. For a production build: `npm run build`
 then `npm start` and open http://localhost:5300.
 
 Controls: arrows or WASD to move, E to talk or ring the bell, J for the
-journal (Tab turns its pages), M to turn the sound off and on. At the table nothing moves on until you
+journal (Tab turns its pages), M to turn the sound off and on.
+
+Hard mode: on the title screen press Tab (or click the line under your
+name) to make the other guests sharp. They are then given the strategy
+notes in `server/ai/strategy.js`, lessons from the playtests, as advice.
+Remembered between visits; `TRAITORS_HARD=1` or autoplay `--hard` turn it
+on for every new game. At the table nothing moves on until you
 press space or enter (or click), including the end of the night. Esc steps
 out of a conversation.
 

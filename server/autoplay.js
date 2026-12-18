@@ -12,6 +12,7 @@
 //
 // Options: --games N (default 1), --model ID, --quiet (summary only),
 // --no-murders (play without the night murders; TRAITORS_MURDERS=0 does the same).
+// --hard (hard mode: the AI guests get strategy notes; TRAITORS_HARD=1 does the same).
 // Needs ANTHROPIC_API_KEY in the environment unless --mock. Each finished
 // game is saved to data/games/autoplay-<time>.json and its transcript to a
 // .txt beside it. Prints the public record as it happens, then the AI
@@ -54,7 +55,7 @@ const GAMES_DIR = path.join(__dirname, "..", "data", "games");
 await fs.mkdir(GAMES_DIR, { recursive: true });
 
 async function playOne(n) {
-  const config = { ...envConfig(), ...(flag("no-murders") ? { murders: false } : {}) };
+  const config = { ...envConfig(), ...(flag("no-murders") ? { murders: false } : {}), ...(flag("hard") ? { hardMode: true } : {}) };
   // The stand-in for the human seat is the first AI name not already at the table.
   const standName = AI_NAMES[(config.players ?? R.DEFAULT_CONFIG.players) - 1] || "Isla";
   const session = GameSession.create({
@@ -120,7 +121,11 @@ async function playOne(n) {
   else console.log(`\n${secs.toFixed(0)}s, ${u.calls} LLM calls, ${u.input} in / ${u.cacheRead} cache read / ${u.cacheWrite} cache write / ${u.output} out tokens, est. $${cost.toFixed(2)}.`);
   console.log(`${session.warnings.length} fallbacks (${refusals} refusals)${Object.keys(byKind).length ? ": " + Object.entries(byKind).map(([k, v]) => `${k} ${v}`).join(", ") : ""}.`);
   if (session.warnings.length && !mock) for (const w of session.warnings.slice(0, 5)) console.log("  " + w.msg);
-  if (bridge) for (const p of session.state.players) bridgeOut(p.id, `The game is over: the ${session.state.winner} side won.`);
+  // Survivors are told how it ended (the deciding event and the roles), not just who won.
+  if (bridge) {
+    const ending = session.state.log.slice(-2).join(" ");
+    for (const p of session.state.players) bridgeOut(p.id, `The game is over: the ${session.state.winner} side won. ${ending}`);
+  }
   console.log(`Saved ${path.relative(process.cwd(), file)}.{json,txt}`);
   const murdered = (session.state.murdered || []).some((m) => m.id === human.id);
   return { winner: session.state.winner, days: session.state.day, calls: u.calls, refusals, cost, secs, humanRole: human.role, humanOut: human.alive ? "" : murdered ? ", murdered" : ", banished" };

@@ -4,6 +4,8 @@ import { ask } from "../input.js";
 import { setSnap, listOf, COLORS, FONT } from "../state.js";
 import { music, sfx } from "../audio.js";
 
+const HARD_KEY = "traitors-hard";
+
 const BLURB = [
   "A storm has closed the roads to Glenmorrow Castle. Nine guests, one long table,",
   "and three of you are traitors.",
@@ -25,7 +27,32 @@ export default class TitleScene extends Phaser.Scene {
     this.status = this.add.text(480, 470, "Type your name and press Enter.", { fontFamily: FONT, fontSize: "17px", color: COLORS.gold }).setOrigin(0.5);
     this.add.text(480, 560, "arrows/WASD move · E talk and interact · J journal · M sound", { fontFamily: FONT, fontSize: "13px", color: COLORS.dim }).setOrigin(0.5);
     music.play("title");
+    this.makeHardSwitch();
     this.askName();
+  }
+
+  // Hard mode: the other guests know the strategy notes. Click it, or press
+  // Tab while typing your name; remembered between visits.
+  makeHardSwitch() {
+    this.hard = localStorage.getItem(HARD_KEY) === "1";
+    this.hardText = this.add.text(480, 505, "", { fontFamily: FONT, fontSize: "14px", color: COLORS.dim })
+      .setOrigin(0.5).setInteractive({ useHandCursor: true });
+    const show = () => this.hardText.setText(this.hard
+      ? "Guests: SHARP (hard mode, they know the tricks)   ·   Tab to change"
+      : "Guests: ordinary   ·   Tab for hard mode")
+      .setColor(this.hard ? COLORS.bad : COLORS.dim);
+    this.toggleHard = () => {
+      if (!this.hardText.active) return;
+      this.hard = !this.hard;
+      localStorage.setItem(HARD_KEY, this.hard ? "1" : "0");
+      sfx.click();
+      show();
+    };
+    this.hardText.on("pointerdown", () => { this.toggleHard(); document.getElementById("chat-input")?.focus(); });
+    this.onTab = (e) => { if (e.key === "Tab") { e.preventDefault(); this.toggleHard(); } };
+    window.addEventListener("keydown", this.onTab, true);
+    this.events.once("shutdown", () => window.removeEventListener("keydown", this.onTab, true));
+    show();
   }
 
   async askName() {
@@ -33,7 +60,9 @@ export default class TitleScene extends Phaser.Scene {
     sfx.confirm();
     this.status.setText("Dealing the roles...");
     try {
-      const snap = await api.newGame(name);
+      const snap = await api.newGame(name, { hardMode: this.hard });
+      window.removeEventListener("keydown", this.onTab, true);
+      this.hardText.destroy();
       setSnap(this, snap);
       this.registry.set("shownSeq", 0);
       this.showRole(snap);

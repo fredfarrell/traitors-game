@@ -35,7 +35,7 @@ async function call(path, body, method = "POST") {
 
 export const api = {
   state: () => call("/api/state", null, "GET"),
-  newGame: (name) => call("/api/new", { name }),
+  newGame: (name, config) => call("/api/new", { name, config }),
   reset: () => call("/api/reset", {}),
   advance: (since) => call("/api/advance", { since }),
   act: (action) => call("/api/act", action),

@@ -25,6 +25,7 @@ export const DEFAULT_CONFIG = {
   murderMinGuests: 3,        // ...unless that would leave fewer than this many guests alive
   murderMinLoyal: 2,         // ...or fewer than this many loyal guests (so the limit depends on the traitors left)
   traitorsGoneWin: true,     // banishing the last traitor ends the game as a loyal win (false: play on to three missions)
+  hardMode: false,           // AI guests get the strategy notes in server/ai/strategy.js
 };
 
 export const PHASES = ["morning", "proposal", "teamVote", "mission", "roundTable", "banishVote", "revote", "night", "over"];

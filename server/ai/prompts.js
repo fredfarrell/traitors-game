@@ -9,6 +9,7 @@
 
 import { narrate } from "../game/narrate.js";
 import { cacheControl } from "./llm.js";
+import { strategyNotes } from "./strategy.js";
 
 // The ways the game ends other than on missions, as one sentence.
 function otherEnds(cfg) {
@@ -88,6 +89,7 @@ export function systemPrompt({ persona, name, role, fellows, humanName, config, 
     "[YOUR SIDE]",
     role === "traitor" ? tacticsTraitor(fellows, config) : tacticsLoyal(config),
     "",
+    ...(config.hardMode ? [strategyNotes(role), ""] : []),
     "[YOUR CHARACTER]",
     persona.trim(),
     "",
