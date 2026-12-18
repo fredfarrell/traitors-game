@@ -116,6 +116,41 @@ since M3, roughly 16 for the morning conversations, one dream per guest and
 up to 6 for the conclave; see the figure printed at the end of an autoplay
 game for the current cost on Opus 5.5 (about $4 to $5 a game).
 
+## Playing with Claude Code subagents (the bridge)
+
+For playtesting on a Claude Code subscription instead of API credits, the
+AI seats can be played by Claude Code subagents. With `TRAITORS_BRIDGE=<dir>`
+set, nothing goes to the API: every question an AI guest would be asked is
+written to a file under `<dir>` and the game waits for an answer file (up to
+`TRAITORS_BRIDGE_TIMEOUT` seconds, default 1200, then the heuristic bot
+answers). Each seat is served by its own agent, which knows only what its
+guest knows. The procedure, from a Claude Code session in this directory:
+
+1. Pick an empty directory for the bridge and start the game in the
+   background:
+
+       TRAITORS_BRIDGE=<dir> node server/autoplay.js --ai
+
+2. Spawn one agent per seat (Agnes, Bram, Cora, Dougal, Elspeth, Fergus,
+   Greer, Hamish and the stand-in, Isla) with the prompt in
+   `scripts/bridge-agent.md`. Each agent runs `scripts/bridge-wait.mjs`,
+   which blocks until its seat's next question, prints it (the character and
+   rules once, then the record, notebook and question), and says where to
+   write the answer; the agent answers in character and loops until the
+   script prints OUT (the seat has left the castle) or OVER.
+3. When the game ends the agents each give a short report: how the game went
+   from their side, the decisions they were unsure of, anything unclear in the
+   prompts. The transcript and notebooks are saved under `data/games/` as for
+   any autoplay game, and `<dir>/log.jsonl` has the wait time of every question.
+   If you kill the game early, create a file `<dir>/over` so the agents stop.
+
+A game takes an hour or two this way, against under ten minutes on the API,
+because the table talk is sequential and each answer is a full agent turn.
+The questions the agents see are the same prompts the API gets, rendered as
+text; what differs is that the agents have no structured output or effort
+setting, so it is a playtest of the game's reasoning, not an exact
+reproduction of the API players.
+
 ## Layout
 
     server/index.js          Express API, serves dist/ in production
@@ -124,7 +159,8 @@ game for the current cost on Opus 5.5 (about $4 to $5 a game).
                              the morning conversations, the night (dreams, conclave)
     server/game/narrate.js   the public record as prose (journal + AI prompts)
     server/game/bots.js      scripted bots: balance testing and fallbacks
-    server/ai/               LLM wrapper, prompts, the AI player + notebook
+    server/ai/               LLM wrapper, prompts, the AI player + notebook,
+                             the subagent bridge (bridge.js)
     server/personas/*.md     the guests (edit freely); Isla only plays in autoplay --ai
     src/                     Phaser client: castle, table, UI, title, game over
     src/night.js             the night reel: bedtime vignettes + mission summary

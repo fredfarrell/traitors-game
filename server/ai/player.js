@@ -39,7 +39,7 @@ export class AiPlayer {
     const model = this.model || session.model;
     try {
       const { data, usage } = await askJson({
-        apiKey: session.apiKey, model, system, messages, schema: ANSWER,
+        apiKey: session.apiKey, model, system, messages, schema: ANSWER, seat: this.id, kind,
       });
       session.addUsage(usage, model);
       return data;

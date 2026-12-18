@@ -6,6 +6,9 @@
 //   node server/autoplay.js --ai         every seat played by AIs (the first spare
 //                                        guest, Isla at nine seats, takes the human's)
 //   node server/autoplay.js --mock       no API: every AI decision falls back to the bots
+//   TRAITORS_BRIDGE=<dir> node server/autoplay.js --ai
+//                                        no API: Claude Code subagents answer through
+//                                        files in <dir> (see ai/bridge.js, scripts/bridge-agent.md)
 //
 // Options: --games N (default 1), --model ID, --quiet (summary only),
 // --no-murders (play without the night murders; TRAITORS_MURDERS=0 does the same).
@@ -22,6 +25,7 @@ import { GameSession, botAnswer, aiAnswer, envConfig, AI_NAMES } from "./game/se
 import { narrate, narrateEvent } from "./game/narrate.js";
 import { AiPlayer } from "./ai/player.js";
 import { DEFAULT_MODEL, EFFORT, estimateCost, modelMix } from "./ai/llm.js";
+import { bridgeDir, bridgeOut, bridgeOver } from "./ai/bridge.js";
 import * as R from "./game/rules.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -34,7 +38,8 @@ const quiet = flag("quiet");
 const games = Number(opt("games", 1));
 const model = opt("model", DEFAULT_MODEL);
 
-if (!mock && !process.env.ANTHROPIC_API_KEY) {
+const bridge = bridgeDir(); // TRAITORS_BRIDGE=<dir>: subagents answer the questions, see ai/bridge.js
+if (!mock && !bridge && !process.env.ANTHROPIC_API_KEY) {
   console.error("Put ANTHROPIC_API_KEY=... in a .env file in the project root, set it in this shell, or pass --mock.");
   process.exit(1);
 }
@@ -52,7 +57,10 @@ async function playOne(n) {
   const config = { ...envConfig(), ...(flag("no-murders") ? { murders: false } : {}) };
   // The stand-in for the human seat is the first AI name not already at the table.
   const standName = AI_NAMES[(config.players ?? R.DEFAULT_CONFIG.players) - 1] || "Isla";
-  const session = GameSession.create({ humanName: allAi ? standName : "Morgan", personas, config, model: mock ? "mock-model" : model, allAi });
+  const session = GameSession.create({
+    humanName: allAi ? standName : "Morgan", personas, config, model: mock ? "mock-model" : bridge ? "bridge" : model, allAi,
+    ...(bridge ? { mix: null } : {}), // the model names mean nothing to the subagents
+  });
   session.apiKey = mock ? "mock" : process.env.ANTHROPIC_API_KEY;
   const human = session.human;
   const stand = allAi ? new AiPlayer({
@@ -68,6 +76,7 @@ async function playOne(n) {
       if (line && !quiet) console.log(line);
     }
     shown = session.events.length;
+    if (bridge) for (const p of session.state.players) if (!p.alive) bridgeOut(p.id); // its agent can stop waiting
   };
 
   const traitors = session.state.players.filter((p) => p.role === "traitor").map((p) => p.id).join(", ");
@@ -86,7 +95,7 @@ async function playOne(n) {
 
   const secs = (Date.now() - t0) / 1000;
   const u = session.usage;
-  const cost = mock ? 0 : estimateCost(u, model);
+  const cost = mock || bridge ? 0 : estimateCost(u, model);
   const refusals = session.warnings.filter((w) => /declined/.test(w.msg)).length;
   const byKind = {};
   for (const w of session.warnings) { const k = w.msg.split(":")[0].split("/")[1]; byKind[k] = (byKind[k] || 0) + 1; }
@@ -104,18 +113,21 @@ async function playOne(n) {
     session.warnings.map((w) => `Day ${w.day}: ${w.msg}`).join("\n"),
   ].join("\n\n"), "utf8");
 
-  console.log(`\n${secs.toFixed(0)}s, ${u.calls} LLM calls, ${u.input} in / ${u.cacheRead} cache read / ${u.cacheWrite} cache write / ${u.output} out tokens, est. $${cost.toFixed(2)}.`);
+  if (bridge) console.log(`\n${secs.toFixed(0)}s, ${u.calls} questions over the bridge (no API cost).`);
+  else console.log(`\n${secs.toFixed(0)}s, ${u.calls} LLM calls, ${u.input} in / ${u.cacheRead} cache read / ${u.cacheWrite} cache write / ${u.output} out tokens, est. $${cost.toFixed(2)}.`);
   console.log(`${session.warnings.length} fallbacks (${refusals} refusals)${Object.keys(byKind).length ? ": " + Object.entries(byKind).map(([k, v]) => `${k} ${v}`).join(", ") : ""}.`);
   if (session.warnings.length && !mock) for (const w of session.warnings.slice(0, 5)) console.log("  " + w.msg);
+  if (bridge) for (const p of session.state.players) bridgeOut(p.id); // the game is over for everyone
   console.log(`Saved ${path.relative(process.cwd(), file)}.{json,txt}`);
   const murdered = (session.state.murdered || []).some((m) => m.id === human.id);
   return { winner: session.state.winner, days: session.state.day, calls: u.calls, refusals, cost, secs, humanRole: human.role, humanOut: human.alive ? "" : murdered ? ", murdered" : ", banished" };
 }
 
 const mix = modelMix();
-console.log(`Model ${mock ? "(mock)" : model}${!mock && mix.seats ? ` (${mix.seats} seats on ${mix.model})` : ""}, effort ${EFFORT}, ${games} game${games === 1 ? "" : "s"}.`);
+console.log(`Model ${mock ? "(mock)" : bridge ? `(bridge: ${bridge})` : model}${!mock && !bridge && mix.seats ? ` (${mix.seats} seats on ${mix.model})` : ""}, effort ${EFFORT}, ${games} game${games === 1 ? "" : "s"}.`);
 const results = [];
 for (let i = 1; i <= games; i++) results.push(await playOne(i));
+bridgeOver();
 
 if (games > 1) {
   console.log("\n### Summary");

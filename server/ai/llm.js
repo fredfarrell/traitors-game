@@ -3,6 +3,7 @@
 // is guaranteed by structured outputs and the caller never parses prose.
 
 import Anthropic from "@anthropic-ai/sdk";
+import { bridgeOn, bridgeAsk } from "./bridge.js";
 
 export const DEFAULT_MODEL = process.env.TRAITORS_MODEL || "claude-opus-5-5";
 
@@ -56,7 +57,8 @@ function usageOf(response) {
   };
 }
 
-export async function askJson({ apiKey, model = DEFAULT_MODEL, system, messages, schema, maxTokens = 8000 }) {
+export async function askJson({ apiKey, model = DEFAULT_MODEL, system, messages, schema, maxTokens = 8000, seat, kind }) {
+  if (bridgeOn()) return bridgeAsk({ seat, kind, model, system, messages, schema }); // answered by subagents, not the API
   if (process.env.TRAITORS_MOCK) throw new LlmError("mock mode: no API calls");
   const client = new Anthropic(apiKey ? { apiKey } : {});
   const base = {
