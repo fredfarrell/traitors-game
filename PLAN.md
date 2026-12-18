@@ -382,6 +382,36 @@ Simulator, heuristic bots, 4000 games each (rules as of this date, so the
 The real AI loyal have run ahead of the bots, so the extra pressure is
 meant for them. Watch the first few games for the loyal win rate.
 
+## Subagent playtests over the bridge (2026-12-18)
+
+Every seat played by a Claude Code subagent (`TRAITORS_BRIDGE`, see the
+README), nine seats, murders from night 1. No fallbacks in any game.
+
+| Game | Seats  | Result     | Traitors banished | Time  | Questions |
+|------|--------|------------|-------------------|-------|-----------|
+| 2    | Opus   | loyal 3-0  | 2 of 3            | 334 s | 110       |
+| 3    | Sonnet | loyal 3-1  | 2 of 3            | 427 s | 149       |
+| 4    | Sonnet | loyal 3-1  | 3 of 3            | 385 s | 142       |
+
+(Game 1 stopped early when the Fable seats ran out of usage.) Loyal won
+all three, against 44% on the bots. Findings from the seats' reports:
+
+- Traitors give themselves away by voting alike. The traitor advice to
+  reject teams without a traitor, given to all three at once, made them
+  reject the same teams; the table used it in every game. A warning was
+  added after game 2 (the user prefers warnings to instructions); Sonnet
+  traitors still did it, and Sonnet reads advice more as orders than Opus.
+- Day 1 is a forced guess: no evidence, no abstaining. Loyal seats said
+  they named someone they did not believe in; it cost a loyal guest in
+  game 3 and caught a traitor in game 4. Kept by design.
+- The traitors murder whoever reads the record best, which works, but
+  the table often reads the murder back to the traitor it protects.
+- After the last traitor is banished the game goes on until a third
+  success (game 4); all four survivors were unsure it was intended.
+- Fixed in the bridge: whole-number suspicion scores, a seat told why it
+  left and who won. Fixed in the prompts: the note is "one line unless the
+  question asks for more".
+
 ## Open questions
 
 1. DECIDED: 8 players, 3 traitors, missions are the only win condition.
