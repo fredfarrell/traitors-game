@@ -208,14 +208,24 @@ test("defaults: nine guests, a team of three on day one, and room for two murder
   s.phase = "night";
   const loyal = s.players.filter((p) => p.role === "loyal").map((p) => p.id);
   assert.deepEqual(R.murderCandidates(s), loyal); // night 1, after the first mission
-  // day 3 night: three banished and one murdered leaves five, so a second murder fits
-  R.player(s, loyal[0]).alive = false;
-  for (const id of loyal.slice(1, 4)) R.player(s, id).alive = false;
   s.day = 3;
-  assert.equal(R.alive(s).length, 5);
-  assert.equal(R.murderCandidates(s).length, loyal.length - 4);
-  R.player(s, loyal[4]).alive = false;
-  assert.deepEqual(R.murderCandidates(s), []); // four left: a murder would leave three
+  const traitors = R.traitorsOf(s).map((p) => p.id);
+  const only = (ids) => { for (const p of s.players) p.alive = ids.includes(p.id); };
+  // five left, two traitors: a murder leaves two loyal, so it fits
+  only([...traitors.slice(0, 2), ...loyal.slice(0, 3)]);
+  assert.equal(R.murderCandidates(s).length, 3);
+  // five left, three traitors: a murder would leave one loyal guest
+  only([...traitors, ...loyal.slice(0, 2)]);
+  assert.deepEqual(R.murderCandidates(s), []);
+  // four left: one traitor and three loyal may murder; two and two may not
+  for (const p of s.players) p.alive = false;
+  for (const id of [traitors[0], ...loyal.slice(0, 3)]) R.player(s, id).alive = true;
+  assert.equal(R.murderCandidates(s).length, 3);
+  R.player(s, loyal[2]).alive = false; R.player(s, traitors[1]).alive = true;
+  assert.deepEqual(R.murderCandidates(s), []);
+  // three left (one traitor, two loyal): never
+  R.player(s, traitors[1]).alive = false;
+  assert.deepEqual(R.murderCandidates(s), []);
 });
 
 test("public view hides living roles and shows banished ones", () => {

@@ -37,7 +37,7 @@ export function rulesSummary(cfg) {
 function murderRule(cfg) {
   const first = cfg.murderFirstNight ?? 2;
   const from = first <= 1 ? "Each night" : first === 2 ? "Each night from the second on" : `Each night from night ${first} on`;
-  return `${from}, the traitors together murder one loyal guest, who is found at dawn and plays no further part. The murdered are always loyal, and everyone knows it. There is no murder once it would leave fewer than ${cfg.murderMinGuests ?? 4} guests, or when no traitor is left to do it.`;
+  return `${from}, the traitors together murder one loyal guest, who is found at dawn and plays no further part. The murdered are always loyal, and everyone knows it. There is no murder once it would leave fewer than ${cfg.murderMinGuests ?? 4} guests${cfg.murderMinLoyal ? ` or fewer than ${cfg.murderMinLoyal === 2 ? "two" : cfg.murderMinLoyal} loyal guests (so with one traitor left, a murder can bring four guests down to three)` : ""}, or when no traitor is left to do it.`;
 }
 
 const tacticsLoyal = (cfg) => [

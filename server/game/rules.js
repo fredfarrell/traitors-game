@@ -22,7 +22,8 @@ export const DEFAULT_CONFIG = {
   revealOnBanish: true,
   murders: true,             // at night the traitors kill one loyal guest (set false to play without)
   murderFirstNight: 1,       // ...from this night on (night N follows day N, so night 1 knows the first mission)
-  murderMinGuests: 4,        // ...unless that would leave fewer than this many guests alive
+  murderMinGuests: 3,        // ...unless that would leave fewer than this many guests alive
+  murderMinLoyal: 2,         // ...or fewer than this many loyal guests (so the limit depends on the traitors left)
   traitorsGoneWin: true,     // banishing the last traitor ends the game as a loyal win (false: play on to three missions)
 };
 
@@ -263,7 +264,9 @@ export function murderCandidates(s) {
   const living = alive(s);
   if (!living.some((p) => p.role === "traitor")) return [];
   if (living.length - 1 < (s.config.murderMinGuests ?? 4)) return [];
-  return living.filter((p) => p.role !== "traitor").map((p) => p.id);
+  const loyal = living.filter((p) => p.role !== "traitor").map((p) => p.id);
+  if (loyal.length - 1 < (s.config.murderMinLoyal ?? 0)) return [];
+  return loyal;
 }
 
 // The traitors kill one loyal guest in the night. Found at dawn, so the

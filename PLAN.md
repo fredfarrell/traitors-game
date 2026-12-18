@@ -276,7 +276,12 @@ Changes:
 - Night murders (`murders` in `rules.js`, on by default; off with
   `TRAITORS_MURDERS=0`, `--no-murders` in autoplay, `murders=0` in the
   sim). From the second night (`murderFirstNight`) the traitors kill one
-  loyal guest, unless that would leave fewer than four (`murderMinGuests`).
+  loyal guest, unless that would leave fewer than three guests
+  (`murderMinGuests`) or fewer than two loyal ones (`murderMinLoyal`).
+  Until 2026-12-18 the floor was simply four guests; after Fred's first
+  human game (Cora, the last traitor, alone with three loyal guests and no
+  murder) it became the loyal floor, so a lone traitor can kill down to
+  three. Sim: loyal 44% -> 38% for the heuristic bots.
   Each living traitor names a guest after the conclave; most named dies,
   ties by lot; a human traitor votes too. With 8 guests that is one murder
   a game, on night 2.
