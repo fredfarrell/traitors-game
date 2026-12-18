@@ -6,6 +6,8 @@ import CastleScene from "./scenes/CastleScene.js";
 import TableScene from "./scenes/TableScene.js";
 import GameOverScene from "./scenes/GameOverScene.js";
 import UIScene from "./scenes/UIScene.js";
+import { toggleSound, renderTrack, renderSfx, soundStatus } from "./audio.js";
+import { isTyping } from "./input.js";
 
 document.getElementById("restart-btn").addEventListener("click", async () => {
   if (!window.confirm("Abandon this game and start a new one?")) return;
@@ -23,4 +25,15 @@ window.__game = new Phaser.Game({
   roundPixels: true,
   physics: { default: "arcade" },
   scene: [BootScene, TitleScene, CastleScene, TableScene, GameOverScene, UIScene],
+});
+
+// For scripts/audio-render.mjs: the tracks and effects as WAV files.
+window.__audio = { renderTrack, renderSfx, status: soundStatus };
+
+// M turns the music and sound on and off (remembered between visits).
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "m" && e.key !== "M") return;
+  if (isTyping() || (document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName))) return;
+  const on = toggleSound();
+  window.__game.events.emit("ui:toast", on ? "Sound on (M to turn it off)." : "Sound off (M to turn it on).");
 });

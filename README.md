@@ -24,7 +24,7 @@ in the browser console and reload. For a production build: `npm run build`
 then `npm start` and open http://localhost:5300.
 
 Controls: arrows or WASD to move, E to talk or ring the bell, J for the
-journal (Tab turns its pages). At the table nothing moves on until you
+journal (Tab turns its pages), M to turn the sound off and on. At the table nothing moves on until you
 press space or enter (or click), including the end of the night. Esc steps
 out of a conversation.
 
@@ -77,6 +77,15 @@ out of a conversation.
   the old eight-seat table. On the bots, nine seats with murders from the
   first night come out at about 44% loyal wins, eight seats with murders
   from the second night at about 50%.
+
+Music and sound are made in the browser (`src/audio.js`, Web Audio, no
+sound files): a chiptune track for each scene (title, castle, mission,
+round table, night, turret, victory, defeat), effects for the bell, votes,
+cards, banishments and murders, and a voice for every guest: a short beep
+per letter at that guest's own pitch while their words type out, as in
+Phoenix Wright. The browser allows sound only after the first key press
+or click. `node scripts/audio-render.mjs` renders every track and effect
+to WAV files in `scripts/sounds/` to listen to or check levels.
 
 The journal (J) has three pages: the record; the table, a grid of every
 proposal and vote per guest plus a suspicion score of your own per guest
@@ -166,4 +175,5 @@ reproduction of the API players.
     server/personas/*.md     the guests (edit freely); Isla only plays in autoplay --ai
     src/                     Phaser client: castle, table, UI, title, game over
     src/night.js             the night reel: bedtime vignettes + mission summary
+    src/audio.js             music, effects and the dialogue voices (Web Audio)
     data/save.json           the current game (deleted on "new game")

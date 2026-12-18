@@ -31,10 +31,19 @@ page.on("response", async (r) => {
     const msg = `${r.status()} ${r.request().method()} ${r.url()} ${body}`;
     errors.push(msg);
     console.log(`  !! ${msg}`);
+  } else if (r.status() >= 400) {
+    errors.push(`${r.status()} ${r.url()}`); // a missing asset: say which
   }
 });
 let n = 0;
-const shot = (name) => page.screenshot({ path: path.join(OUT, `${String(++n).padStart(2, "0")}-${name}.png`) });
+// Each screenshot also notes the music playing, so the run ends with the
+// order the tracks came in (title, castle, table...).
+const tracks = [];
+const shot = async (name) => {
+  const s = await page.evaluate(() => window.__audio && window.__audio.status()).catch(() => null);
+  if (s && s.track && tracks[tracks.length - 1] !== s.track) tracks.push(s.track);
+  return page.screenshot({ path: path.join(OUT, `${String(++n).padStart(2, "0")}-${name}.png`) });
+};
 const wait = (ms) => page.waitForTimeout(ms);
 
 for (let deal = 0; deal < 40; deal++) {
@@ -196,6 +205,7 @@ for (let i = 0; i < 400; i++) {
 
 const record = await page.evaluate(() => window.__game.registry.get("snap")?.record || "");
 console.log("\n--- record ---\n" + record.slice(-1500));
-console.log(`\n${errors.length} console errors`);
+console.log(`\nmusic: ${tracks.join(" > ") || "(none)"}`);
+console.log(`${errors.length} console errors`);
 for (const e of errors.slice(0, 10)) console.log("  " + e);
 await browser.close();

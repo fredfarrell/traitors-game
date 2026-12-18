@@ -8,6 +8,7 @@ import { paletteKey, T } from "../art.js";
 import { api } from "../api.js";
 import { isTyping } from "../input.js";
 import { setSnap, COLORS, FONT } from "../state.js";
+import { music, sfx } from "../audio.js";
 
 const SPEED = 90;
 const NPC_SPEED = 40;
@@ -67,7 +68,8 @@ export default class CastleScene extends Phaser.Scene {
     this.pollMorning();
     this.time.addEvent({ delay: POLL_MS, loop: true, callback: () => this.pollMorning() });
 
-    this.game.events.emit("ui:hint", "arrows/WASD move · E talk · J journal");
+    this.game.events.emit("ui:hint", "arrows/WASD move · E talk · J journal · M sound");
+    music.play("castle");
     const day = snap.view.day;
     this.time.delayedCall(400, () => this.game.events.emit("ui:toast",
       day === 1 ? "Morning at Glenmorrow. Talk to the guests, then ring the bell in the Great Hall when you are ready."
@@ -262,6 +264,8 @@ export default class CastleScene extends Phaser.Scene {
 
   async ringBell() {
     this.registry.set("busy", true);
+    music.stop();
+    sfx.bell();
     this.game.events.emit("ui:toast", "The bell rings through the castle. The guests make for the Great Hall.");
     try {
       const snap = await api.act({ type: "endMorning" });

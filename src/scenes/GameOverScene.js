@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { api } from "../api.js";
 import { COLORS, FONT } from "../state.js";
+import { music } from "../audio.js";
 
 export default class GameOverScene extends Phaser.Scene {
   constructor() { super("gameover"); }
@@ -11,6 +12,7 @@ export default class GameOverScene extends Phaser.Scene {
     const me = snap.me;
     const won = over.winner === me.role;
     this.game.events.emit("ui:prompt", null);
+    music.play(won ? "victory" : "defeat");
 
     this.add.text(480, 110, over.winner === "loyal" ? "THE LOYAL WIN" : "THE TRAITORS WIN", {
       fontFamily: FONT, fontSize: "44px", color: over.winner === "loyal" ? COLORS.good : COLORS.bad, fontStyle: "bold",

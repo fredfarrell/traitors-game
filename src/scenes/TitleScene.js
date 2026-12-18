@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import { api } from "../api.js";
 import { ask } from "../input.js";
 import { setSnap, listOf, COLORS, FONT } from "../state.js";
+import { music, sfx } from "../audio.js";
 
 const BLURB = [
   "A storm has closed the roads to Glenmorrow Castle. Nine guests, one long table,",
@@ -22,12 +23,14 @@ export default class TitleScene extends Phaser.Scene {
     this.add.text(480, 140, "at Glenmorrow Castle", { fontFamily: FONT, fontSize: "20px", color: COLORS.gold }).setOrigin(0.5);
     this.add.text(480, 290, BLURB, { fontFamily: FONT, fontSize: "15px", color: COLORS.text, align: "center", lineSpacing: 6 }).setOrigin(0.5);
     this.status = this.add.text(480, 470, "Type your name and press Enter.", { fontFamily: FONT, fontSize: "17px", color: COLORS.gold }).setOrigin(0.5);
-    this.add.text(480, 560, "arrows/WASD move · E talk and interact · J journal", { fontFamily: FONT, fontSize: "13px", color: COLORS.dim }).setOrigin(0.5);
+    this.add.text(480, 560, "arrows/WASD move · E talk and interact · J journal · M sound", { fontFamily: FONT, fontSize: "13px", color: COLORS.dim }).setOrigin(0.5);
+    music.play("title");
     this.askName();
   }
 
   async askName() {
     const name = await ask(this, { placeholder: "Your name", required: true });
+    sfx.confirm();
     this.status.setText("Dealing the roles...");
     try {
       const snap = await api.newGame(name);
@@ -46,6 +49,7 @@ export default class TitleScene extends Phaser.Scene {
       ? [`${me.id}, you are a TRAITOR.`, `Your fellow traitors are ${listOf(me.fellows)}.`, "Sabotage missions. Survive the round table. Trust only each other."]
       : [`${me.id}, you are LOYAL.`, "Three of the other guests are traitors.", "Find them before three missions fail."];
     this.status.setText(lines.join("\n")).setColor(me.role === "traitor" ? COLORS.bad : COLORS.good).setAlign("center");
+    if (me.role === "traitor") sfx.roleTraitor(); else sfx.roleLoyal();
     const hint = this.add.text(480, 530, "Press E to enter the castle", { fontFamily: FONT, fontSize: "15px", color: COLORS.text }).setOrigin(0.5);
     this.tweens.add({ targets: hint, alpha: 0.3, yoyo: true, repeat: -1, duration: 700 });
     const go = () => { this.scene.launch("ui"); this.scene.start("castle"); };

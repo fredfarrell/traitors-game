@@ -5,6 +5,7 @@ import Phaser from "phaser";
 import { api } from "../api.js";
 import { ask, isTyping, cancel } from "../input.js";
 import { listOf, COLORS, FONT } from "../state.js";
+import { sfx } from "../audio.js";
 
 const W = 960;
 const H = 640;
@@ -87,6 +88,7 @@ export default class UIScene extends Phaser.Scene {
 
   showToast(text) {
     this.toast.setText(text).setAlpha(1);
+    sfx.toast();
     this.tweens.killTweensOf(this.toast);
     this.tweens.add({ targets: this.toast, alpha: 0, delay: 3200, duration: 700 });
   }
@@ -161,6 +163,7 @@ export default class UIScene extends Phaser.Scene {
     const show = !this.journal.visible;
     this.registry.set("journal", show);
     this.journal.setVisible(show);
+    sfx.page();
     if (show) this.openPage();
   }
 
@@ -220,6 +223,7 @@ export default class UIScene extends Phaser.Scene {
     this.speakerText.setText(speaker);
     this.portrait.setTexture(portraitKey);
     this.box.setVisible(true);
+    sfx.greet();
     this.showLine(`(${speaker} looks up as you approach.)`);
   }
 
@@ -247,7 +251,8 @@ export default class UIScene extends Phaser.Scene {
     if (this.typing) this.typing.remove();
     this.typing = this.time.addEvent({
       delay: TYPE_MS, repeat: full.length - 1,
-      callback: () => { i += 1; this.pageText.setText(full.slice(0, i)); if (i >= full.length) this.finishPage(); },
+      // Narration in brackets has the narrator's voice; the rest is the guest's.
+      callback: () => { i += 1; this.pageText.setText(full.slice(0, i)); sfx.blip(full.startsWith("(") ? "" : this.convo && this.convo.npcId, full[i - 1]); if (i >= full.length) this.finishPage(); },
     });
   }
 
