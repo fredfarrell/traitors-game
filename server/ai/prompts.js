@@ -65,7 +65,7 @@ const STYLE = [
 
 const ANSWER_FORMAT = [
   "Every question is answered with the same form. Fill in only the fields the question asks for and leave the rest empty (an empty string, an empty list, or false).",
-  "team: the names you propose for a mission. approve: your team vote. card: success or sabotage. statement: what you say at the round table. target: the guest you vote to banish (or, for a traitor asked at night, to murder). reason: what you say aloud with a proposal or a banishment vote. remark: a short public remark with a team vote. reply: your side of a private conversation. note: a one-line note for your notebook. suspicion: your updated suspicion of each other living guest, 0 (surely loyal) to 10 (surely a traitor).",
+  "team: the names you propose for a mission. approve: your team vote. card: success or sabotage. statement: what you say at the round table. target: the guest you vote to banish (or, for a traitor asked at night, to murder). reason: what you say aloud with a proposal or a banishment vote. remark: a short public remark with a team vote. reply: your side of a private conversation. note: a note for your notebook, one line unless the question asks for more. suspicion: your updated suspicion of each other living guest, 0 (surely loyal) to 10 (surely a traitor).",
 ].join("\n");
 
 export function systemPrompt({ persona, name, role, fellows, humanName, config, castle }) {
@@ -173,7 +173,7 @@ export const ANSWER = {
     reason: { ...str, description: "What you say aloud with a proposal or banishment vote, or empty." },
     remark: { ...str, description: "A short public remark with a team vote, or empty." },
     reply: { ...str, description: "Your side of a private conversation, or empty." },
-    note: { ...str, description: "A one-line note for your notebook, or empty." },
+    note: { ...str, description: "A note for your notebook (one line unless the question asks for more), or empty." },
     suspicion: {
       type: "array",
       description: "Updated suspicion of other living guests, 0 to 10, or empty.",

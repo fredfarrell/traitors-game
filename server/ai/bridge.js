@@ -39,10 +39,11 @@ export function bridgeOver() {
 }
 
 // Mark a seat as out of the game so its agent can stop waiting.
-export function bridgeOut(seat) {
+// `why` is shown to the agent: banished, murdered, or the game is over.
+export function bridgeOut(seat, why = "") {
   if (!bridgeOn()) return;
   const f = path.join(bridgeDir(), "out", seat);
-  if (!fs.existsSync(f)) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, new Date().toISOString()); }
+  if (!fs.existsSync(f)) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, why); }
 }
 
 const flat = (content) => (typeof content === "string" ? content : content.map((b) => b.text || "").join("\n\n"));

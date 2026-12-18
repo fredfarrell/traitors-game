@@ -29,7 +29,11 @@ const t0 = Date.now();
 let file;
 while (!(file = pending())) {
   if (exists(path.join(dir, "over"))) { console.log("OVER: the game has finished. Stop and give your report."); process.exit(0); }
-  if (exists(path.join(dir, "out", seat))) { console.log(`OUT: ${seat} has left the game and will not be asked anything more. Stop and give your report.`); process.exit(0); }
+  if (exists(path.join(dir, "out", seat))) {
+    const why = fs.readFileSync(path.join(dir, "out", seat), "utf8").trim();
+    console.log(`OUT: ${seat} has left the game and will not be asked anything more.${/^\d{4}-/.test(why) || !why ? "" : ` ${why}`} Stop and give your report.`);
+    process.exit(0);
+  }
   if (Date.now() - t0 > timeout) { console.log(`WAITING: no question for ${seat} yet (${Math.round(timeout / 1000)}s). Run this command again.`); process.exit(0); }
   await sleep(1500);
 }
@@ -50,7 +54,9 @@ const seen = exists(seenFile) && fs.readFileSync(seenFile, "utf8") === hash;
 
 const roleLabel = (r) => (r === "assistant" ? "[WHAT YOU SAID EARLIER IN THIS CONVERSATION]" : "[FROM THE GAME]");
 const shape = (schema) => Object.entries(schema.properties || {}).map(([k, p]) => {
-  const type = p.type === "array" ? (p.items && p.items.type === "object" ? `array of {${Object.keys(p.items.properties || {}).join(", ")}}` : "array of strings") : p.type;
+  const type = p.type === "array"
+    ? (p.items && p.items.type === "object" ? `array of {${Object.entries(p.items.properties || {}).map(([n, q]) => `${n}: ${q.type === "integer" ? "whole number" : q.type}`).join(", ")}}` : "array of strings")
+    : p.type;
   return `- ${k} (${type}): ${p.description || ""}`;
 }).join("\n");
 
