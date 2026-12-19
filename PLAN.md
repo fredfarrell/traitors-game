@@ -400,6 +400,8 @@ README), nine seats, murders from night 1. No fallbacks in any game.
 | 5    | human + API guests | loyal 2-2 | 3 of 3     |       |           |
 | 6    | Sonnet | loyal 1-2  | 3 of 3            | 416 s | 127       |
 | 7    | Sonnet | traitors 0-3 | 0 of 3          | 330 s | 124       |
+| 8    | Sonnet, hard | loyal 3-1 | 2 of 3       | 439 s | 133       |
+| 9    | Sonnet, hard | traitors 1-3 | 0 of 3    | 574 s | 164       |
 
 Game 5 was Fred's own game, against the API guests. Games 6 and 7 used the
 murder floor of two loyal guests (`murderMinLoyal`). Game 7 is the first
@@ -428,7 +430,23 @@ standard prompts are unchanged. Where they come from:
   name (games 2-4, 7); kill towards half the votes (game 7); a lone
   traitor's rejection and seat-seeking give them away (games 5, 6).
 
-Not yet measured: hard-mode bridge games against standard ones.
+First hard-mode bridge games (8, 9; 2026-12-19): one win each, too few to
+measure strength, but the notes visibly changed decisions:
+- Used as meant: Cora refused Dougal's request for the deciding seat (game
+  8); traitors split their votes and kept a loyal guest on each failing team,
+  so the blame landed on loyal guests (game 9: Bram, then Dougal, banished).
+- The pile-on warning cuts both ways. Game 9 day 1, Cora called the move on
+  Greer a pile-on and led a counter-vote that banished Isla (loyal); in game
+  8 it made Fergus vote against a correct table. Several loyal guests said it
+  made them distrust right answers as well as wrong ones.
+- The standard traitor line "always sabotage" still wins over the exception
+  when a traitor is unsure (Hamish, game 8, day 1: led, sabotaged a team of
+  three, banished at once). Agents call the two "in conflict".
+- Both traitors on a team of two sabotaged in game 9 (2 cards on the
+  winning failure). Harmless when it wins the game, but agents say the
+  "earliest seat" rule has no clear tie-break and seat order is not shown.
+- Unclear to agents: whether a murder needs all traitors to name the same
+  victim; that a clean two-person team clears the partner.
 
 (Game 1 stopped early when the Fable seats ran out of usage.) Loyal won
 all three, against 44% on the bots. Findings from the seats' reports:
