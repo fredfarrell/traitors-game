@@ -448,6 +448,15 @@ measure strength, but the notes visibly changed decisions:
 - Unclear to agents: whether a murder needs all traitors to name the same
   victim; that a clean two-person team clears the partner.
 
+Changes after games 8 and 9: the tactics for both sides (and the character
+sheets) are now framed as advice the guest may set aside, with no orders
+left in them; "always sabotage" became "usually right", with the one-card
+case named; the pile-on note now says to judge a case by its facts, not its
+speed, and that calling a pile-on is not evidence. The rules now say what a
+clean card does and doesn't prove and how the murder vote is settled, and a
+traitor sharing a team with a fellow is told so at the card, with the
+"first named sabotages" convention as a default they may break.
+
 (Game 1 stopped early when the Fable seats ran out of usage.) Loyal won
 all three, against 44% on the bots. Findings from the seats' reports:
 

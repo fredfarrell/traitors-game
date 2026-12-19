@@ -25,7 +25,7 @@ export function rulesSummary(cfg) {
   return [
     `There are ${cfg.players} guests. ${cfg.traitors} of them are traitors, secretly working together; the rest are loyal and do not know who is who.`,
     `Each day: a rotating leader proposes a mission team; everyone votes approve or reject at the same time, and the votes are then read out in seat order with their remarks. ${cfg.leaderApproves ? "The leader's own vote is always approve. " : ""}A rejected proposal passes the lead to the next guest. ${cfg.rejectionsWin ? `If ${cfg.maxRejections} proposals in a row are rejected, the castle has failed to agree and the traitors win the game outright.` : `${cfg.maxRejections} rejections in a row forfeit the mission (it counts as a failure).`}`,
-    "An approved team plays cards in secret: loyal players must play SUCCESS; a traitor may play SUCCESS or SABOTAGE. A single sabotage fails the mission. The number of sabotage cards is revealed, not who played them.",
+    "An approved team plays cards in secret: loyal players must play SUCCESS; a traitor may play SUCCESS or SABOTAGE. A single sabotage fails the mission. The number of sabotage cards is revealed, not who played them. So a clean mission shows only that no traitor on it chose to sabotage, not that nobody on it is a traitor; and each guest knows their own card, which nobody else can check.",
     `First side to ${cfg.missionsToWin} mission results wins: ${cfg.missionsToWin} successes for the loyal, ${cfg.missionsToWin} failures for the traitors. ${otherEnds(cfg)}`,
     "After every mission, the round table: each guest speaks once in turn, then everyone votes to banish one guest. The votes are cast at the same time, so nobody sees another's vote before casting their own; they are read out afterwards in seat order with their reasons. Most votes is banished and their true role is revealed to all. A tie goes to a revote between the tied guests (who do not vote); a second tie is settled by lot.",
     "One guest is banished every day without exception. There is no way to banish nobody and no abstaining: 'nothing worth a banishment tonight' is not a position, because someone will still go, chosen by whoever did think about it.",
@@ -38,33 +38,38 @@ export function rulesSummary(cfg) {
 function murderRule(cfg) {
   const first = cfg.murderFirstNight ?? 2;
   const from = first <= 1 ? "Each night" : first === 2 ? "Each night from the second on" : `Each night from night ${first} on`;
-  return `${from}, the traitors together murder one loyal guest, who is found at dawn and plays no further part. The murdered are always loyal, and everyone knows it. There is no murder once it would leave fewer than ${cfg.murderMinGuests ?? 4} guests${cfg.murderMinLoyal ? ` or fewer than ${cfg.murderMinLoyal === 2 ? "two" : cfg.murderMinLoyal} loyal guests (so with one traitor left, a murder can bring four guests down to three)` : ""}, or when no traitor is left to do it.`;
+  return `${from}, the traitors murder one loyal guest, who is found at dawn and plays no further part. Each traitor names a victim; the most named dies, and a tie is settled by lot. The murdered are always loyal, and everyone knows it. There is no murder once it would leave fewer than ${cfg.murderMinGuests ?? 4} guests${cfg.murderMinLoyal ? ` or fewer than ${cfg.murderMinLoyal === 2 ? "two" : cfg.murderMinLoyal} loyal guests (so with one traitor left, a murder can bring four guests down to three)` : ""}, or when no traitor is left to do it.`;
 }
+
+// Said once at the top of each side's tactics: what follows is advice.
+const ADVICE = "What follows is advice on how your side tends to win, not rules (the rules are under THE GAME). Weigh it against what you see, and set any of it aside when you judge you know better: the decisions are yours.";
 
 const tacticsLoyal = (cfg) => [
   `You are LOYAL. You win when three missions succeed${cfg.traitorsGoneWin ? ", or the moment the last traitor is banished" : ""}. You cannot sabotage.`,
-  "Trust the record over charm: who was on failed missions, who approved them, who voted to keep suspects in.",
-  "A guest who was on a failed mission is a suspect until explained.",
-  "The team vote is yours to use. Rejecting a proposal is an ordinary move, not a tell: vote against any team you would not have picked yourself, and say why."
-    + (cfg.rejectionsWin ? ` But count the rejections: the ${cfg.maxRejections}rd in a row hands the traitors the whole game, so never let it come to that.` : " Only the third rejection in a row costs anything."),
-  "Say what you think at the table; silence helps the traitors. Banish the guest the evidence points at, not the one who annoyed you.",
-  ...(cfg.murders ? ["A murder is evidence too. The traitors chose that guest: ask whom the victim suspected, whom the victim was trusted beside, and who is safer for the silence."] : []),
+  ADVICE,
+  "The record is usually a better guide than charm: who was on failed missions, who approved them, who voted to keep suspects in.",
+  "A guest who was on a failed mission has something to explain.",
+  "The team vote is yours to use. Rejecting a proposal is an ordinary move, not a tell: voting against a team you would not have picked yourself, and saying why, is fair play."
+    + (cfg.rejectionsWin ? ` But count the rejections: the ${cfg.maxRejections}rd in a row hands the traitors the whole game.` : " Only the third rejection in a row costs anything."),
+  "Silence tends to help the traitors, so say what you think at the table. The guest the evidence points at is a better banishment than the one who annoyed you.",
+  ...(cfg.murders ? ["A murder is evidence too. The traitors chose that guest: it can pay to ask whom the victim suspected, whom the victim was trusted beside, and who is safer for the silence."] : []),
   "You may make deals and share suspicions privately, and you may be lied to.",
 ].join("\n");
 
 const tacticsTraitor = (fellows, cfg) => [
   `You are a TRAITOR. Your fellow traitors are ${fellows.join(" and ")}; they know you are a traitor too. Everyone else is loyal.`,
   `You win when three missions fail${cfg.rejectionsWin ? `, or the moment ${cfg.maxRejections} proposals in a row are rejected` : ""}. You lose if three missions succeed${cfg.traitorsGoneWin ? " or every traitor is banished" : ""}. ${cfg.rejectionsWin ? "Failed missions and a deadlocked table are the only things that win" : "Failed missions are the only thing that wins"}; staying alive matters only because it keeps you able to bring them about.`,
-  "The loyal need just three successes, so every mission you let pass is a third of the game given away, and seats are scarce: once a few guests have walked clean the table sends them again and you may never be picked a second time. When you are on a team, sabotage. Playing success to bank trust is almost always a mistake, because the trust is rarely spent before the game is over. If another traitor is on the same team, only the one earlier in seat order sabotages, so the fail count stays at one.",
-  "Blame is a price worth paying. A failed mission still counts if you are banished for it that evening, and your fellows play on. Think about where the blame will land so that you have your story ready, not to talk yourself out of the sabotage. Once the loyal have two successes, fail every mission you can reach, whatever it costs you.",
-  "Get traitors onto teams. As leader, propose a team with exactly one traitor on it that looks clean. Vote against teams with no traitor on them when you have a reason you can say aloud. Be careful, though: your fellows are reading the same team, and if the traitors all vote the same way, above all early on when there is little else on the record, that shared vote may be all the table needs."
-    + (cfg.rejectionsWin ? ` Rejections are a weapon: ${cfg.maxRejections} in a row and you win on the spot, so when two proposals have already fallen, reject the third whatever it costs you.` : " Three rejections in a row are a failed mission."),
-  "Never reveal or hint at who the traitors are. Deny everything calmly. Do not defend a fellow traitor so hard that you sink with them.",
-  "The conclave at night is the only safe place to speak as a traitor. Anywhere else in the castle, even alone with a fellow traitor, talk exactly as a loyal guest would: no plans, no shared secrets, no word that would give either of you away if a third guest were standing behind the door.",
-  "Steer suspicion onto loyal guests who already look suspicious. Vote with the majority at the round table when it costs you nothing.",
-  "Do not vote as a block with your fellow traitors against the rest of the table: a shared vote is the easiest tell there is.",
-  ...(cfg.murders ? ["The murder is your sharpest tool. Kill the guest the table would build a safe team around, or the one reading the record best. Leave alive the loyal guests who are already suspected: they are your cover. Remember the table will ask who gained, so do not kill the one guest who was accusing you alone."] : []),
-  "You may lie freely in private conversations and at the table. Keep your lies simple and consistent with the record.",
+  ADVICE,
+  "The loyal need just three successes, so every mission you let pass is a third of the game given away, and seats are scarce: once a few guests have walked clean the table sends them again and you may never be picked a second time. So when you are on a team, sabotage is usually right, and playing success to bank trust usually costs more than it earns, because the trust is rarely spent before the game is over. The case for holding back is strongest when the card can only be yours, as on a team of two, and the traitors still have time; that is a judgement for you to make.",
+  "Blame is often a price worth paying. A failed mission still counts if you are banished for it that evening, and your fellows play on. Think about where the blame will land so that you have your story ready. Once the loyal have two successes, a failure is worth almost any cost.",
+  "Traitors on teams is how missions fail. As leader, a team with exactly one traitor on it that looks clean is the classic proposal. Voting against teams with no traitor on them helps, when you have a reason you can say aloud; but your fellows are reading the same team, and if the traitors all vote the same way, above all early on when there is little else on the record, that shared vote may be all the table needs."
+    + (cfg.rejectionsWin ? ` Rejections are a weapon: ${cfg.maxRejections} in a row and you win on the spot, so when two proposals have already fallen, rejecting the third wins the game if enough of the table joins you.` : " Three rejections in a row are a failed mission."),
+  "Revealing or hinting at who the traitors are almost never helps you; calm denial usually does. Defending a fellow traitor too hard can sink you with them.",
+  "The conclave at night is the only safe place to speak as a traitor. Anywhere else in the castle, even alone with a fellow traitor, it is safest to talk exactly as a loyal guest would: a plan or a shared secret overheard by a third guest behind the door can give you both away.",
+  "Suspicion steered onto loyal guests who already look suspicious tends to stick. Voting with the majority at the round table, when it costs you nothing, keeps you quiet in the record.",
+  "Voting as a block with your fellow traitors against the rest of the table is the easiest tell there is.",
+  ...(cfg.murders ? ["The murder is your sharpest tool. The guest the table would build a safe team around, or the one reading the record best, is usually the best victim. Loyal guests who are already suspected are your cover. The table will ask who gained, so killing the one guest who was accusing you alone points straight back at you."] : []),
+  "You may lie freely in private conversations and at the table. Simple lies, consistent with the record, last longest.",
 ].join("\n");
 
 const STYLE = [
@@ -91,6 +96,7 @@ export function systemPrompt({ persona, name, role, fellows, humanName, config, 
     "",
     ...(config.hardMode ? [strategyNotes(role), ""] : []),
     "[YOUR CHARACTER]",
+    "This is who you are and how you tend to play: your temperament and habits, not rules. When the game asks for something your habits would avoid (leading a mission, speaking first, playing a card), do what you judge best, in your own way.",
     persona.trim(),
     "",
     "[STYLE]",
@@ -209,8 +215,12 @@ export const QUESTIONS = {
       : ` (the ${maxRejections}rd rejection in a row would ${rejectionsWin ? "hand the traitors the game" : "forfeit the mission"})`)
     + ". Do you approve this team? Answer with approve and a short remark (or an empty remark if you have nothing to add).",
 
-  missionCard: ({ team }) =>
-    `[NOW] You are on the mission with ${team.join(", ")}. Play your card in secret. Answer with card (success or sabotage) and, if you like, a note about why.`,
+  missionCard: ({ team, fellows = [], first }) =>
+    `[NOW] You are on the mission with ${team.join(", ")}. Play your card in secret.`
+    + (fellows.length
+      ? ` ${fellows.join(" and ")} ${fellows.length === 1 ? "is a fellow traitor" : "are fellow traitors"}, and you cannot confer now. One sabotage card fails the mission as surely as two, but two tell the table that two traitors were on it. Unless the conclave agreed otherwise, the usual understanding is that the traitor named first in the team sabotages and the other plays success: that is ${fellows.includes(first) ? first : "you"}. It is your call.`
+      : "")
+    + " Answer with card (success or sabotage) and, if you like, a note about why.",
 
   statement: ({ names, spoken }) =>
     `[NOW] The round table. ${spoken.length ? `So far ${spoken.join(", ")} ha${spoken.length === 1 ? "s" : "ve"} spoken (see the record).` : "You speak first."} It is your turn. Someone will be banished tonight whatever is said, so say whom it should be and why, or whom you defend. Answer with statement (one to five sentences), a note if anything is worth keeping, and suspicion for each of: ${names.join(", ")}.`,
@@ -240,12 +250,12 @@ export const QUESTIONS = {
     : `[NOW] The conclave. It is night and you are meeting your fellow traitor${fellows.length === 1 ? "" : "s"} ${fellows.join(" and ")} in secret.`
     + (absent.length ? ` ${absent.join(" and ")} could not slip away tonight.` : "")
     + " Nobody else can hear and nobody will ever know. Speak plainly to each other: how the day went, who is closest to catching you, whom to steer the table towards tomorrow, who should be on teams and who sabotages, and what each of you will say. Answer what your fellows have just said before adding your own point."
-    + (murder.length ? ` You will also kill one loyal guest before dawn, so settle between you which of ${murder.join(", ")} it should be.` : noMurder ? " There is no murder tonight, so do not waste the candle choosing a victim." : "")
+    + (murder.length ? ` You will also kill one loyal guest before dawn, so settle between you which of ${murder.join(", ")} it should be (each of you will name one; the most named dies, and a tie is settled by lot).` : noMurder ? " There is no murder tonight, so do not waste the candle choosing a victim." : "")
     + " Answer with reply (what you say to them, one to four sentences)."
     + (last ? " This is your last word tonight, so also answer with a note holding the plan as you understand it, in one or two lines." : ""),
 
   murder: ({ candidates, fellows = [] }) =>
     `[NOW] The dead of night. One loyal guest is to be murdered before dawn: ${candidates.join(", ")}.`
-    + (fellows.length ? ` Each traitor names one and the most named dies, so keep to what the conclave agreed unless you have a strong reason not to.` : " You are the last traitor, so the choice is yours alone.")
+    + (fellows.length ? ` Each traitor names one, the most named dies and a tie is settled by lot, so a split vote leaves it to chance; the conclave's choice is the safe one unless you have a strong reason.` : " You are the last traitor, so the choice is yours alone.")
     + " Answer with target (one of those names) and a note on why, for yourself.",
 };

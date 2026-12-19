@@ -96,7 +96,9 @@ export class AiPlayer {
   async missionCard(ctx, session) {
     if (this.role !== "traitor") return "success";
     try {
-      const data = await this.ask("missionCard", { team: ctx.team.filter((id) => id !== this.id) }, session);
+      const fellows = ctx.team.filter((id) => this.fellows.includes(id));
+      const first = ctx.team.find((id) => id === this.id || this.fellows.includes(id));
+      const data = await this.ask("missionCard", { team: ctx.team.filter((id) => id !== this.id), fellows, first }, session);
       this.absorb(data, session.state.day);
       return /sabotage/i.test(data.card || "") ? "sabotage" : "success";
     } catch (e) {
