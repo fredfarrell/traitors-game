@@ -354,8 +354,17 @@ export class GameSession {
     return { candidates, votes };
   }
 
-  // Most votes; a tie between the traitors is settled by lot.
+  // A living human traitor has the final say on the murder; the AI fellows
+  // only advise. Null when the traitors decide by vote.
+  murderDecider() {
+    return !this.allAi && !this.standIn && this.humanAlive() && this.human.role === "traitor" ? this.humanId : null;
+  }
+
+  // The decider's choice if they made one, else most votes; a tie between
+  // the traitors is settled by lot.
   murderVictim({ candidates, votes }) {
+    const d = this.murderDecider();
+    if (d && candidates.includes(votes[d])) return votes[d];
     const tally = {};
     for (const t of Object.values(votes)) if (candidates.includes(t)) tally[t] = (tally[t] || 0) + 1;
     const top = Math.max(0, ...Object.values(tally));
@@ -548,7 +557,7 @@ export class GameSession {
         if (turret && !(await this.humanConclaveStep())) return;
         if (!this.partial.murder) this.partial.murder = await this.murderVotes();
         const mv = this.partial.murder;
-        if (mv.candidates.length && !this.standIn && this.humanAlive() && this.human.role === "traitor" && !(human in mv.votes)) {
+        if (mv.candidates.length && this.murderDecider() && !(human in mv.votes)) {
           this.pending = { type: "murder", candidates: mv.candidates, leans: { ...mv.votes } };
           return;
         }

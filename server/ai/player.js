@@ -202,7 +202,7 @@ export class AiPlayer {
   // `noMurder` says so out loud when murders are in the rules but not tonight.
   async conclaveLine(fellows, absent, lines, session, last, murder = [], noMurder = false) {
     const extra = AiPlayer.history(this.id, lines, "You gather in the dark.");
-    return this.ask("conclave", { fellows, absent, last, murder, noMurder }, session, extra);
+    return this.ask("conclave", { fellows, absent, last, murder, noMurder, decider: session.murderDecider?.() }, session, extra);
   }
 
   // After a conclave the human closed: no more talk, just the plan note.
@@ -215,7 +215,7 @@ export class AiPlayer {
   // already in the notebook, so the traitors keep to what they agreed.
   async murderPick(ctx, session) {
     try {
-      const data = await this.ask("murder", { candidates: ctx.candidates, fellows: this.fellows.filter((f) => session.aliveIds().includes(f)) }, session);
+      const data = await this.ask("murder", { candidates: ctx.candidates, fellows: this.fellows.filter((f) => session.aliveIds().includes(f)), decider: session.murderDecider?.() }, session);
       const target = (data.target || "").trim();
       if (!ctx.candidates.includes(target)) throw new LlmError(`bad target: ${JSON.stringify(data.target)}`);
       this.absorb({ note: data.note }, session.state.day, null, "murder");

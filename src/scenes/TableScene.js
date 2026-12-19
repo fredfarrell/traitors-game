@@ -544,7 +544,7 @@ export default class TableScene extends Phaser.Scene {
           music.play("turret");
           this.conclaveSeen = 0;
           await this.say("", `You climb the turret stair in the dark. ${listOf(p.fellows)} ${one ? "is" : "are"} there already, and nobody else can hear you here.`
-            + (p.murder.length ? " Before dawn one loyal guest will die; settle between you who it should be." : ""));
+            + (p.murder.length ? ` Before dawn one loyal guest will die. ${one ? "Your fellow" : "Your fellows"} will give you their advice, but the choice is yours: you will name the victim yourself after the meeting.` : ""));
         }
         for (const l of p.lines.slice(this.conclaveSeen || 0)) if (l.speaker !== this.me) await this.say(l.speaker, l.text);
         this.conclaveSeen = p.lines.length;
@@ -564,9 +564,9 @@ export default class TableScene extends Phaser.Scene {
       case "murder": {
         this.clearMarkers();
         this.status.setText("The Great Hall · the dead of night");
-        const leans = Object.entries(p.leans || {}).map(([id, t]) => `${id} names ${t}`).join("; ");
+        const leans = Object.entries(p.leans || {}).map(([id, t]) => `${id} advises ${t}`).join("; ");
         const [target] = await this.pickSeats(p.candidates, 1,
-          `One loyal guest dies before dawn. ${leans ? `Your fellows have chosen: ${leans}. ` : "The choice is yours alone. "}Name yours; the most named dies, a tie goes to lots.`);
+          `One loyal guest dies before dawn, and the choice is yours. ${leans ? `${leans}. ` : ""}Click the guest who will not see the morning, then confirm.`);
         return { type: "murder", target };
       }
       default:

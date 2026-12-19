@@ -93,6 +93,8 @@ export function systemPrompt({ persona, name, role, fellows, humanName, config, 
     "",
     "[YOUR SIDE]",
     role === "traitor" ? tacticsTraitor(fellows, config) : tacticsLoyal(config),
+    ...(role === "traitor" && config.murders && humanName && fellows.includes(humanName)
+      ? [`While ${humanName} lives, ${humanName} has the final say on each night's murder: the rest of you advise, and ${humanName}'s choice stands.`] : []),
     "",
     ...(config.hardMode ? [strategyNotes(role), ""] : []),
     "[YOUR CHARACTER]",
@@ -245,17 +247,22 @@ export const QUESTIONS = {
     + (traitor ? " Then look at yourself from the outside: what in the record points at you or your fellows, and what story covers it tomorrow?" : "")
     + ` Answer with note (your conclusions in up to six plain sentences, written for yourself to read tomorrow) and suspicion for each of: ${names.join(", ")}.`,
 
-  conclave: ({ fellows, absent = [], last = false, murder = [], noMurder = false, over = false }) => over
+  conclave: ({ fellows, absent = [], last = false, murder = [], noMurder = false, over = false, decider = null }) => over
     ? `[NOW] The conclave is over: the candle is out and you have all slipped back down the turret stair. Say nothing more (leave reply empty). Answer with a note holding the plan as you understand it from what was said, in one or two lines.`
     : `[NOW] The conclave. It is night and you are meeting your fellow traitor${fellows.length === 1 ? "" : "s"} ${fellows.join(" and ")} in secret.`
     + (absent.length ? ` ${absent.join(" and ")} could not slip away tonight.` : "")
     + " Nobody else can hear and nobody will ever know. Speak plainly to each other: how the day went, who is closest to catching you, whom to steer the table towards tomorrow, who should be on teams and who sabotages, and what each of you will say. Answer what your fellows have just said before adding your own point."
-    + (murder.length ? ` You will also kill one loyal guest before dawn, so settle between you which of ${murder.join(", ")} it should be (each of you will name one; the most named dies, and a tie is settled by lot).` : noMurder ? " There is no murder tonight, so do not waste the candle choosing a victim." : "")
+    + (murder.length
+      ? (decider
+        ? ` One loyal guest dies before dawn, one of ${murder.join(", ")}. ${decider} has the final say tonight: the rest of you advise, so make your case for whom it should be, and ${decider} chooses.`
+        : ` You will also kill one loyal guest before dawn, so settle between you which of ${murder.join(", ")} it should be (each of you will name one; the most named dies, and a tie is settled by lot).`)
+      : noMurder ? " There is no murder tonight, so do not waste the candle choosing a victim." : "")
     + " Answer with reply (what you say to them, one to four sentences)."
     + (last ? " This is your last word tonight, so also answer with a note holding the plan as you understand it, in one or two lines." : ""),
 
-  murder: ({ candidates, fellows = [] }) =>
+  murder: ({ candidates, fellows = [], decider = null }) =>
     `[NOW] The dead of night. One loyal guest is to be murdered before dawn: ${candidates.join(", ")}.`
-    + (fellows.length ? ` Each traitor names one, the most named dies and a tie is settled by lot, so a split vote leaves it to chance; the conclave's choice is the safe one unless you have a strong reason.` : " You are the last traitor, so the choice is yours alone.")
+    + (decider ? ` ${decider} has the final say and will see whom you name, so name the one you advise.`
+      : fellows.length ?` Each traitor names one, the most named dies and a tie is settled by lot, so a split vote leaves it to chance; the conclave's choice is the safe one unless you have a strong reason.` : " You are the last traitor, so the choice is yours alone.")
     + " Answer with target (one of those names) and a note on why, for yourself.",
 };
