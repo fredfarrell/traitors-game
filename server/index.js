@@ -91,17 +91,40 @@ app.post("/api/reset", async (_req, res) => {
   res.json({ ok: true });
 });
 
-// Run the game until the human is needed or something new happened.
+// Run-ahead: once a reply has gone to the client, the game takes its next
+// step in the background, so the next guest is already thinking while the
+// player reads the last line. It goes through the same queue as everything
+// else and stops wherever the player is needed. Only one step at a time, so
+// it never gets further ahead than the event the player is reading.
+function runAhead() {
+  serial(async () => {
+    const s = session;
+    if (!s || s.pending || s.state.phase === "over") return;
+    try {
+      await s.advance();
+      if (s === session) await save();
+    } catch (e) {
+      console.warn("run-ahead:", e.message); // the client's own advance will retry and report it
+    }
+  });
+}
+
+// Run the game until the human is needed or something new happened. If the
+// run-ahead already produced something the client has not seen, that is
+// returned at once.
 app.post("/api/advance", async (req, res) => {
   try {
     const out = await serial(async () => {
       configure(req);
       const since = Number(req.body?.since ?? session.events.length);
-      await session.advance();
-      await save();
+      if (session.events.length <= since && !session.pending) {
+        await session.advance();
+        await save();
+      }
       return { ...session.snapshot(), fresh: session.events.slice(since) };
     });
     res.json(out);
+    runAhead();
   } catch (e) { fail(res, e, 500); }
 });
 
@@ -117,6 +140,7 @@ app.post("/api/act", async (req, res) => {
       return { ...session.snapshot(), fresh: session.events.slice(since) };
     });
     res.json(out);
+    runAhead();
   } catch (e) { fail(res, e); }
 });
 

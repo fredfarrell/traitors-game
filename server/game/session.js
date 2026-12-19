@@ -484,11 +484,11 @@ export class GameSession {
       case "mission": {
         const m = s.missions[s.missions.length - 1];
         if (!this.partial.cards) {
+          // Cards are secret and independent, so the guests play them at once.
           const cards = {};
-          for (const id of m.team) {
-            if (id === human) continue;
+          await Promise.all(m.team.filter((id) => id !== human).map(async (id) => {
             cards[id] = await this.ai[id].missionCard(this.ctxFor(id, { team: m.team }), this);
-          }
+          }));
           this.partial.cards = cards;
         }
         if (m.team.includes(human) && !(human in this.partial.cards)) {
