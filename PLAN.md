@@ -481,6 +481,34 @@ all three, against 44% on the bots. Findings from the seats' reports:
   left and who won. Fixed in the prompts: the note is "one line unless the
   question asks for more".
 
+## Pacing and effort (2026-12-20)
+
+The server now runs one step ahead of the player: while the client shows
+an event, the next guest is already answering. Measured with 2 s mock
+calls and a 2.5 s reader, the wait before each round-table statement fell
+from about 2 s to 30 ms. Mission cards are played at once. Since the night
+event costs nothing, the run-ahead goes on into the guests' night while
+the votes are read; the wait after the night text fell from 10-14 s to
+about 1.5 s. The one wait left at the table is the guest who speaks after
+the human, who has to hear them first.
+
+Three real-API hard-mode games, two at low effort and one at medium
+(autoplay now prints call times by kind):
+
+| Effort | Result       | Calls | Cost  | Statement median (p90) | Banish vote median (p90) |
+|--------|--------------|-------|-------|------------------------|--------------------------|
+| medium | traitors 0-3 | 124   | $2.83 | 7.5 s (12.1)           | 5.4 s (10.5)             |
+| low    | traitors 1-3 | 156   | $3.58 | 4.2 s (5.9)            | 2.5 s (3.8)              |
+| low    | loyal 2-2    | 156   | $3.29 | 4.3 s (7.9)            | 2.6 s (5.7)              |
+
+Low statements were shorter (about 400 output tokens against 680) with no
+visible loss of reasoning: in the loyal win Bram saw that a clean mission
+at two failures clears its team, and the table found all three traitors
+from it; in the traitor win Isla caught Hamish's "to my ear" slip at once.
+Low is the default since then (`TRAITORS_EFFORT=medium` restores it).
+Still open: stream a statement as it is written, more Sonnet seats, and
+folding the murder pick into the conclave's last line.
+
 ## Open questions
 
 1. DECIDED: 8 players, 3 traitors, missions are the only win condition.

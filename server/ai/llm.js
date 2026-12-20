@@ -10,7 +10,9 @@ export const DEFAULT_MODEL = process.env.TRAITORS_MODEL || "claude-opus-5-5";
 // One effort level for every call. Changing effort between requests breaks
 // the prompt cache on the current models, so the per-question hints in
 // prompts.js are not used; set TRAITORS_EFFORT to change it for a whole run.
-export const EFFORT = process.env.TRAITORS_EFFORT || "medium";
+// Low since 2026-12-20: in hard-mode tests it cut statements from 7.5 s to
+// about 4.3 s (median) with no visible loss in the guests' reasoning.
+export const EFFORT = process.env.TRAITORS_EFFORT || "low";
 
 // How long cached prefixes live. A human game has gaps of minutes between
 // a guest's calls, so the default is an hour (written at 2x input price);

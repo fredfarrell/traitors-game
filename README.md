@@ -125,7 +125,7 @@ Autoplay needs `ANTHROPIC_API_KEY` (unless `--mock`): put a line
 `ANTHROPIC_API_KEY=sk-ant-...` in a `.env` file in the project root (it is
 gitignored and read by the server and autoplay alike), or set it in the shell. Every
 finished game, in the browser or autoplay, is kept under `data/games/` as
-JSON plus a readable transcript. `TRAITORS_EFFORT` (default `medium`) sets
+JSON plus a readable transcript. `TRAITORS_EFFORT` (default `low`) sets
 the one effort level used for every AI call. Prompts are cached for an hour
 by default (`TRAITORS_CACHE_TTL=5m` for the cheaper short cache, which
 autoplay uses). Each day costs about 20 to 25 calls for the table plus,
