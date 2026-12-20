@@ -43,6 +43,10 @@ export const modelMix = () => ({ model: ALT_MODEL, seats: ALT_SEATS });
 
 export class LlmError extends Error {}
 
+// How long each API call took, by kind of question, for autoplay's pacing
+// report. Kept in memory only.
+export const latencies = [];
+
 // Server-side refusal fallbacks are a beta; if the account or SDK rejects the
 // parameter we drop it for the rest of the process rather than failing.
 let fallbacksOk = true;
@@ -77,6 +81,7 @@ export async function askJson({ apiKey, model = DEFAULT_MODEL, system, messages,
   };
 
   let response;
+  const t0 = Date.now();
   if (fallbacksOk) {
     try {
       response = await client.beta.messages.create({ ...base, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" });
@@ -89,6 +94,8 @@ export async function askJson({ apiKey, model = DEFAULT_MODEL, system, messages,
   } else {
     response = await client.messages.create(base);
   }
+  latencies.push({ kind: kind || "?", model, ms: Date.now() - t0, output: response.usage?.output_tokens || 0 });
+  if (latencies.length > 5000) latencies.shift();
 
   if (response.stop_reason === "refusal") {
     // Classifier blocks and the model's own refusals both land here; the

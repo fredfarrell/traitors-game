@@ -25,7 +25,7 @@ import { fileURLToPath } from "node:url";
 import { GameSession, botAnswer, aiAnswer, envConfig, AI_NAMES } from "./game/session.js";
 import { narrate, narrateEvent } from "./game/narrate.js";
 import { AiPlayer } from "./ai/player.js";
-import { DEFAULT_MODEL, EFFORT, estimateCost, modelMix } from "./ai/llm.js";
+import { DEFAULT_MODEL, EFFORT, estimateCost, latencies, modelMix } from "./ai/llm.js";
 import { bridgeDir, bridgeOut, bridgeOver } from "./ai/bridge.js";
 import * as R from "./game/rules.js";
 
@@ -121,6 +121,21 @@ async function playOne(n) {
   else console.log(`\n${secs.toFixed(0)}s, ${u.calls} LLM calls, ${u.input} in / ${u.cacheRead} cache read / ${u.cacheWrite} cache write / ${u.output} out tokens, est. $${cost.toFixed(2)}.`);
   console.log(`${session.warnings.length} fallbacks (${refusals} refusals)${Object.keys(byKind).length ? ": " + Object.entries(byKind).map(([k, v]) => `${k} ${v}`).join(", ") : ""}.`);
   if (session.warnings.length && !mock) for (const w of session.warnings.slice(0, 5)) console.log("  " + w.msg);
+  if (latencies.length) {
+    // Seconds per call by kind of question (median, and the slowest tenth), this game only.
+    const mine = latencies.splice(0);
+    const groups = {};
+    for (const l of mine) (groups[l.kind] ||= []).push(l);
+    const q = (xs, f) => xs[Math.min(xs.length - 1, Math.floor(xs.length * f))];
+    const row = (k, ls) => {
+      const ms = ls.map((l) => l.ms).sort((a, b) => a - b);
+      const out = ls.map((l) => l.output).sort((a, b) => a - b);
+      return `  ${k.padEnd(14)} ${String(ls.length).padStart(4)}  median ${(q(ms, 0.5) / 1000).toFixed(1)}s  p90 ${(q(ms, 0.9) / 1000).toFixed(1)}s  median out ${q(out, 0.5)} tok`;
+    };
+    console.log("Call times:");
+    for (const [k, ls] of Object.entries(groups).sort()) console.log(row(k, ls));
+    console.log(row("all", mine));
+  }
   // Survivors are told how it ended (the deciding event and the roles), not just who won.
   if (bridge) {
     const ending = session.state.log.slice(-2).join(" ");
