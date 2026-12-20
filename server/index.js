@@ -96,24 +96,40 @@ app.post("/api/reset", async (_req, res) => {
 // player reads the last line. It goes through the same queue as everything
 // else and stops wherever the player is needed. Only one step at a time, so
 // it never gets further ahead than the event the player is reading.
+// The one exception is nightfall: the "night" event costs nothing to make,
+// so the guests' night (reflections, conclave, murder) is started straight
+// after it, while the player is still reading the votes.
+let busy = 0;
 function runAhead() {
+  busy += 1;
   serial(async () => {
     const s = session;
-    if (!s || s.pending || s.state.phase === "over") return;
     try {
+      if (!s || s.pending || s.state.phase === "over") return;
       await s.advance();
       if (s === session) await save();
+      if (s === session && !s.pending && s.events.at(-1)?.type === "night") {
+        await s.advance();
+        if (s === session) await save();
+      }
     } catch (e) {
       console.warn("run-ahead:", e.message); // the client's own advance will retry and report it
+    } finally {
+      busy -= 1;
     }
   });
 }
 
 // Run the game until the human is needed or something new happened. If the
 // run-ahead already produced something the client has not seen, that is
-// returned at once.
+// returned at once, without waiting behind a run-ahead still in progress
+// (which will produce the next events itself, so no new one is started).
 app.post("/api/advance", async (req, res) => {
   try {
+    const since = Number(req.body?.since);
+    if (busy && session && Number.isFinite(since) && session.events.length > since) {
+      return res.json({ ...session.snapshot(), fresh: session.events.slice(since) });
+    }
     const out = await serial(async () => {
       configure(req);
       const since = Number(req.body?.since ?? session.events.length);
