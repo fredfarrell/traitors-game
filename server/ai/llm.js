@@ -4,6 +4,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { bridgeOn, bridgeAsk } from "./bridge.js";
+import { overBudget, noteSpend } from "./spend.js";
 
 export const DEFAULT_MODEL = process.env.TRAITORS_MODEL || "claude-opus-5-5";
 
@@ -71,6 +72,9 @@ export async function askJson({ apiKey, model = DEFAULT_MODEL, system, messages,
     if (ms) await new Promise((r) => setTimeout(r, ms));
     throw new LlmError("mock mode: no API calls");
   }
+  // The daily ceiling only guards the server's own key, not one a player brought.
+  const ownKey = !apiKey || apiKey === process.env.ANTHROPIC_API_KEY;
+  if (ownKey && overBudget()) throw new LlmError("daily budget reached");
   const client = new Anthropic(apiKey ? { apiKey } : {});
   const base = {
     model,
@@ -97,6 +101,7 @@ export async function askJson({ apiKey, model = DEFAULT_MODEL, system, messages,
     response = await client.messages.create(base);
   }
   latencies.push({ kind: kind || "?", model, ms: Date.now() - t0, output: response.usage?.output_tokens || 0 });
+  if (ownKey) noteSpend(estimateCost(usageOf(response), model));
   if (latencies.length > 5000) latencies.shift();
 
   if (response.stop_reason === "refusal") {

@@ -10,9 +10,10 @@ guest a day (The Traitors), and free-text conversations with every guest.
     npm run dev          # game server on :5300 + Vite on :5173
     # open http://localhost:5173
 
-On first load the browser asks for an Anthropic API key, kept only in that
-browser's localStorage. Leave it blank to use the server's `ANTHROPIC_API_KEY`
-environment variable instead. The AI players default to `claude-opus-5-5`;
+If the server has no `ANTHROPIC_API_KEY` (in its environment or `.env`),
+the browser asks for one on first load, kept only in that browser's
+localStorage. To put the game online for friends, with invite codes and a
+daily spending cap, see DEPLOY.md. The AI players default to `claude-opus-5-5`;
 set `TRAITORS_MODEL` on the server, or `localStorage.setItem("traitors-model",
 "claude-sonnet-5-5")` in the browser, to change it. For variety two of the
 eight guests (chosen at random each game) are played by `claude-sonnet-5-5`
@@ -186,5 +187,7 @@ reproduction of the API players.
     src/                     Phaser client: castle, table, UI, title, game over
     src/night.js             the night reel: bedtime vignettes + mission summary
     src/portrait.js          the close-up of a guest you are talking to
+    server/players.js        invite codes and sign-in when online (DEPLOY.md)
+    server/ai/spend.js       the daily spending cap on the server's key
     src/audio.js             music, effects and the dialogue voices (Web Audio)
     data/save.json           the current game (deleted on "new game")
