@@ -19,7 +19,7 @@ const LONG_HAIR = new Set(["agnes", "cora", "elspeth", "greer", "isla"]);
 
 const R = (c, x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), w, h); };
 
-function shade(hex, f) {
+export function shade(hex, f) {
   const n = parseInt(hex.slice(1), 16);
   const ch = (s) => Math.max(0, Math.min(255, Math.round(((n >> s) & 255) * f)));
   return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
@@ -98,7 +98,8 @@ function steam(c, x0, y0, t, wisps = 5, spread = 16, rise = 46) {
 // ---- people ---------------------------------------------------------------
 
 // A head seen from the front, 14 wide: (x, y) is the top-left of the hair.
-function head(c, x, y, p, key, { closed = false, down = false, t = 0 } = {}) {
+// `open` parts the lips (the castle close-up uses it while a guest speaks).
+export function head(c, x, y, p, key, { closed = false, down = false, t = 0, open = false } = {}) {
   const skin = p.skin, dark = shade(p.skin, 0.72);
   const long = LONG_HAIR.has(key);
   if (long) { R(c, x - 1, y + 3, 3, 15, p.hair); R(c, x + 12, y + 3, 3, 15, p.hair); }
@@ -119,7 +120,8 @@ function head(c, x, y, p, key, { closed = false, down = false, t = 0 } = {}) {
   }
   R(c, x + 7, y + 9, 1, 2, dark);                              // nose
   if (p.beard) { R(c, x + 2, y + 11, 10, 3, p.beard); R(c, x + 3, y + 14, 8, 1, p.beard); }
-  R(c, x + 6, y + 12, 3, 1, p.beard ? shade(p.skin, 0.6) : "#a0524a"); // mouth
+  if (open) { R(c, x + 6, y + 12, 3, 2, "#4a1e1e"); R(c, x + 6, y + 12, 3, 1, p.beard ? shade(p.skin, 0.6) : "#a0524a"); }
+  else R(c, x + 6, y + 12, 3, 1, p.beard ? shade(p.skin, 0.6) : "#a0524a"); // mouth
   if (key === "agnes" || key === "dougal") {                   // spectacles
     const g = "#c0c8d0";
     R(c, x + 3, ey - 1, 4, 1, g); R(c, x + 3, ey + 2, 4, 1, g); R(c, x + 3, ey, 1, 2, g); R(c, x + 6, ey, 1, 2, g);
@@ -128,7 +130,7 @@ function head(c, x, y, p, key, { closed = false, down = false, t = 0 } = {}) {
 }
 
 // Shoulders and chest in a dressing gown, under a head at (x, y).
-function torso(c, x, y, p, h = 26) {
+export function torso(c, x, y, p, h = 26) {
   R(c, x + 5, y + 14, 4, 2, shade(p.skin, 0.85));              // neck
   R(c, x - 4, y + 16, 22, 5, p.robe);
   R(c, x - 2, y + 21, 18, h - 5, p.robe);

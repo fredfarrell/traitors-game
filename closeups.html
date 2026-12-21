@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Castle close-ups</title>
+  <style>
+    body { margin: 0; background: #0d0d12; color: #e8e4da; font-family: monospace; }
+    main { max-width: 1280px; margin: 0 auto; padding: 20px 16px 40px; }
+    h1 { font-size: 18px; color: #b08d57; margin: 0 0 4px; }
+    p { color: #8a90a2; font-size: 13px; margin: 0 0 16px; }
+    .bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    button { font: inherit; font-size: 14px; color: #e8e4da; background: #2a2f3f; border: 1px solid #3a4054; padding: 6px 12px; cursor: pointer; }
+    button.on { background: #b08d57; color: #0d0d12; border-color: #b08d57; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; }
+    figure { margin: 0; }
+    canvas { width: 100%; aspect-ratio: 96 / 72; image-rendering: pixelated; border: 2px solid #b08d57; background: #000; display: block; }
+    figcaption { font-size: 13px; padding: 6px 2px 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Castle close-ups</h1>
+    <p>The portrait shown above the conversation box when you talk to a guest. Pick a room to see every guest in it, and whether they are talking, thinking or listening.</p>
+    <div class="bar" id="rooms"></div>
+    <div class="bar" id="moods"></div>
+    <div class="grid" id="grid"></div>
+  </main>
+  <script type="module">
+    import { CW, CH, paintCloseUp } from "/src/portrait.js";
+
+    const GUESTS = ["Agnes", "Bram", "Cora", "Dougal", "Elspeth", "Fergus", "Greer", "Hamish", "Isla"];
+    const ROOMS = ["Library", "Drawing Room", "Long Gallery", "Corridor", "Kitchens", "Great Hall", "Chapel", "Armoury", "Guest Wing", "Garden"];
+    const MOODS = ["talking", "listening", "thinking"];
+    const q = new URLSearchParams(location.search);
+    let room = q.get("room") || "Library", mood = q.get("mood") || "talking";
+
+    const buttons = (id, items, get, set) => {
+      const bar = document.getElementById(id);
+      for (const it of items) {
+        const b = document.createElement("button");
+        b.textContent = it;
+        b.onclick = () => { set(it); sync(); };
+        bar.append(b);
+      }
+      return () => { for (const b of bar.children) b.classList.toggle("on", b.textContent === get()); };
+    };
+    const syncRooms = buttons("rooms", ROOMS, () => room, (r) => { room = r; });
+    const syncMoods = buttons("moods", MOODS, () => mood, (m) => { mood = m; });
+    const sync = () => { syncRooms(); syncMoods(); };
+    sync();
+
+    const grid = document.getElementById("grid");
+    const views = GUESTS.map((g) => {
+      const fig = document.createElement("figure");
+      const canvas = Object.assign(document.createElement("canvas"), { width: CW, height: CH });
+      const cap = Object.assign(document.createElement("figcaption"), { textContent: g });
+      fig.append(canvas, cap);
+      grid.append(fig);
+      return { g, ctx: canvas.getContext("2d") };
+    });
+
+    const t0 = performance.now();
+    setInterval(() => {
+      const t = (performance.now() - t0) / 1000;
+      for (const v of views) paintCloseUp(v.ctx, v.g, room, t, { talking: mood === "talking", thinking: mood === "thinking" });
+    }, 90);
+  </script>
+</body>
+</html>

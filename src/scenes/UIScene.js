@@ -6,6 +6,7 @@ import { api } from "../api.js";
 import { ask, isTyping, cancel } from "../input.js";
 import { listOf, COLORS, FONT } from "../state.js";
 import { sfx } from "../audio.js";
+import { CloseUp } from "../portrait.js";
 
 const W = 960;
 const H = 640;
@@ -32,11 +33,11 @@ export default class UIScene extends Phaser.Scene {
     const panel = this.add.graphics();
     panel.fillStyle(COLORS.panel, 0.95).fillRect(20, H - 250, W - 40, 230);
     panel.lineStyle(2, 0xe8e4da, 1).strokeRect(20, H - 250, W - 40, 230);
-    this.portrait = this.add.image(85, H - 135, "__DEFAULT").setScale(6);
-    this.speakerText = this.add.text(160, H - 238, "", { fontFamily: FONT, fontSize: "16px", color: COLORS.gold, fontStyle: "bold" });
-    this.pageText = this.add.text(160, H - 212, "", { fontFamily: FONT, fontSize: "17px", color: COLORS.text, wordWrap: { width: W - 220 }, lineSpacing: 5 });
+    // the guest's face is in the close-up above the box (src/portrait.js)
+    this.speakerText = this.add.text(44, H - 238, "", { fontFamily: FONT, fontSize: "16px", color: COLORS.gold, fontStyle: "bold" });
+    this.pageText = this.add.text(44, H - 212, "", { fontFamily: FONT, fontSize: "17px", color: COLORS.text, wordWrap: { width: W - 108 }, lineSpacing: 5 });
     this.moreMarker = this.add.text(W - 40, H - 40, "▼", { fontFamily: FONT, fontSize: "16px", color: COLORS.gold }).setOrigin(1, 1).setVisible(false);
-    this.box.add([panel, this.portrait, this.speakerText, this.pageText, this.moreMarker]);
+    this.box.add([panel, this.speakerText, this.pageText, this.moreMarker]);
 
     // journal
     this.journal = this.add.container(0, 0).setVisible(false);
@@ -214,14 +215,20 @@ export default class UIScene extends Phaser.Scene {
 
   // ---- private conversation ---------------------------------------------
 
-  openConversation({ npcId, speaker, portraitKey, place }) {
+  openConversation({ npcId, speaker, place }) {
     if (this.registry.get("busy") || this.registry.get("journal") || this.conversing) return;
     this.registry.set("busy", true);
     this.conversing = true;
     this.awaitingReply = false;
     this.convo = { npcId, place };
     this.speakerText.setText(speaker);
-    this.portrait.setTexture(portraitKey);
+    if (this.closeUp) this.closeUp.destroy();
+    // Lips move while the guest's own words type out (not the bracketed
+    // narration, not the "..." of a reply on its way); eyes drop while they think.
+    this.closeUp = new CloseUp(this, npcId, place, () => {
+      const page = this.pages[this.pageIndex] || "";
+      return { talking: !!this.typing && !page.startsWith("(") && page !== "...", thinking: this.awaitingReply };
+    });
     this.box.setVisible(true);
     sfx.greet();
     this.showLine(`(${speaker} looks up as you approach.)`);
@@ -296,6 +303,7 @@ export default class UIScene extends Phaser.Scene {
     cancel();
     if (this.typing) { this.typing.remove(); this.typing = null; }
     this.box.setVisible(false);
+    if (this.closeUp) { this.closeUp.destroy(); this.closeUp = null; }
     this.registry.set("busy", false);
     this.registry.set("busyCooldownUntil", this.time.now + 300);
     api.endTalk(npcId); // the guest reflects on what was said

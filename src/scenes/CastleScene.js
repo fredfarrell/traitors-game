@@ -257,8 +257,7 @@ export default class CastleScene extends Phaser.Scene {
 
   talkTo(sprite) {
     this.game.events.emit("ui:converse", {
-      npcId: sprite.npc.id, speaker: sprite.npc.id,
-      portraitKey: "char-" + paletteKey(sprite.npc.id), place: this.currentRoom || "corridor",
+      npcId: sprite.npc.id, speaker: sprite.npc.id, place: this.currentRoom || "corridor",
     });
   }
 

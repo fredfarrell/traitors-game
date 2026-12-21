@@ -36,8 +36,12 @@ out of a conversation.
 
 ## Playing
 
-- Morning: walk the castle and talk privately to any guest. The guests
-  also pair off and talk to each other, in real time as you walk; a pair
+- Morning: walk the castle and talk privately to any guest. While you
+  talk, a close-up of them against the room you are in sits above the
+  conversation: they blink, their lips move as their words type out, and
+  they look down while thinking of a reply (`src/portrait.js`; open
+  `/closeups.html` on the dev server to see every guest in every room).
+  The guests also pair off and talk to each other, in real time as you walk; a pair
   standing together with "…" over them is mid-conversation, and if you
   stand close you catch the line being said (it goes in your journal). The
   guests know that voices carry, so traitors keep their plans for the
@@ -70,8 +74,8 @@ out of a conversation.
 - Murder: every night, starting with the first (after the first mission
   and banishment), the traitors kill one loyal guest, who is found at dawn
   (so the table knows the victim was loyal). Each traitor names a guest and
-  the most named dies; if you are a traitor you get a vote too, after seeing
-  what your fellows chose. No murder once it would leave fewer than four
+  the most named dies; if you are a traitor, your fellows advise and you
+  choose, by clicking the guest at the table. No murder once it would leave fewer than four
   guests, which with nine at the table means two murders in a game that
   lasts. To play without murders put `TRAITORS_MURDERS=0` in `.env` (or the
   shell) before starting a new game; `TRAITORS_MURDER_FIRST_NIGHT=2` holds
@@ -181,5 +185,6 @@ reproduction of the API players.
     server/personas/*.md     the guests (edit freely); Isla only plays in autoplay --ai
     src/                     Phaser client: castle, table, UI, title, game over
     src/night.js             the night reel: bedtime vignettes + mission summary
+    src/portrait.js          the close-up of a guest you are talking to
     src/audio.js             music, effects and the dialogue voices (Web Audio)
     data/save.json           the current game (deleted on "new game")
