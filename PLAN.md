@@ -402,6 +402,8 @@ README), nine seats, murders from night 1. No fallbacks in any game.
 | 7    | Sonnet | traitors 0-3 | 0 of 3          | 330 s | 124       |
 | 8    | Sonnet, hard | loyal 3-1 | 2 of 3       | 439 s | 133       |
 | 9    | Sonnet, hard | traitors 1-3 | 0 of 3    | 574 s | 164       |
+| 10   | Sonnet, hard | loyal 2-2  | 3 of 3            | 577 s | 148       |
+| 11   | Sonnet, hard | traitors 1-3 | 0 of 3          | 585 s | 156       |
 
 Game 5 was Fred's own game, against the API guests. Games 6 and 7 used the
 murder floor of two loyal guests (`murderMinLoyal`). Game 7 is the first
@@ -456,6 +458,29 @@ speed, and that calling a pile-on is not evidence. The rules now say what a
 clean card does and doesn't prove and how the murder vote is settled, and a
 traitor sharing a team with a fellow is told so at the card, with the
 "first named sabotages" convention as a default they may break.
+
+Games 10 and 11 (2026-12-22, run side by side, the first with the
+advice-framed prompts above): one win each again.
+- Game 10, loyal 2-2: Agnes (loyal) banished day 1 from the failed team;
+  Fergus caught day 2 after nudging the same name in private and at the
+  table (Elspeth repeated the private chat); Greer caught day 3 for
+  rejecting the clean teams beside Fergus; Isla, the last traitor, had to
+  sabotage a team of two at 2-2 and was named by her partner's card.
+  Hamish, on the day 1 team, knew Fergus once Agnes was shown loyal, and
+  anchored the table on the record.
+- Game 11, traitors 1-3: three loyal banishments in a row (Dougal, Cora,
+  Fergus). Cora and Fergus were each on a failed small team and named the
+  right traitor, but the table believed the traitor's word over theirs; no
+  one followed Fergus's correct arithmetic (Bram and Elspeth). With three
+  traitors in four guests the last team vote was theirs.
+- Common to both, from the seats' reports: day 1 is still a forced vote on
+  tone, and a loyal guest on a failed team of three is the usual casualty;
+  several loyal seats echoed each other's words ("first to name a man"),
+  which the others could not tell from coordination. Traitors found
+  "vote apart from your fellows" wrong late on (with a majority, voting
+  together wins) and "prefer one traitor per team" leaves a lone last
+  traitor no way through a team of two. Small asks: say why there is no
+  murder tonight (the loyal floor), and say how a tie at three is settled.
 
 (Game 1 stopped early when the Fable seats ran out of usage.) Loyal won
 all three, against 44% on the bots. Findings from the seats' reports:
