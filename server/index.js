@@ -212,6 +212,22 @@ app.post("/api/act", async (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
+// The player gives up: the other side wins. Queued behind any run-ahead step.
+app.post("/api/concede", async (req, res) => {
+  const t = req.table;
+  try {
+    const out = await serial(t, async () => {
+      const s = t.session;
+      if (!s) throw new Error("no game in progress");
+      const since = s.events.length;
+      s.concede();
+      await save(t);
+      return { ...s.snapshot(), fresh: s.events.slice(since) };
+    });
+    res.json(out);
+  } catch (e) { fail(res, e); }
+});
+
 app.post("/api/talk", async (req, res) => {
   const t = req.table;
   try {

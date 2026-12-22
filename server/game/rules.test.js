@@ -172,6 +172,44 @@ test("banishing the last traitor ends the game as a loyal win, unless switched o
   }
 });
 
+test("parityWin: the traitors win once they match the loyal guests left, by banishment or murder; off, play goes on", () => {
+  for (const parityWin of [true, false]) {
+    // 3 traitors and 4 loyal: banish a loyal guest -> 3 against 3
+    const s = fresh(7, { parityWin });
+    const loyal = s.players.filter((p) => p.role === "loyal");
+    loyal[4].alive = false;
+    s.phase = "banishVote";
+    const votes = {};
+    for (const p of R.alive(s)) votes[p.id] = p.id === loyal[0].id ? loyal[1].id : loyal[0].id;
+    R.banish(s, votes);
+    assert.equal(loyal[0].alive, false);
+    if (parityWin) { assert.equal(s.winner, "traitor"); assert.equal(s.phase, "over"); }
+    else { assert.equal(s.winner, null); assert.equal(s.phase, "night"); }
+  }
+  // by murder: 2 traitors and 3 loyal at night, one murdered -> 2 against 2
+  const m = fresh(7, { parityWin: true });
+  const [t1] = R.traitorsOf(m);
+  t1.alive = false;
+  const ml = m.players.filter((p) => p.role === "loyal");
+  ml[0].alive = false; ml[2].alive = false;
+  m.phase = "night"; m.day = 2;
+  R.murder(m, ml[1].id);
+  assert.equal(m.winner, "traitor");
+  assert.equal(m.phase, "over");
+});
+
+test("concede: the other side wins", () => {
+  const s = fresh();
+  const t = R.traitorsOf(s)[0], l = s.players.find((p) => p.role === "loyal");
+  R.concede(s, l.id);
+  assert.equal(s.winner, "traitor"); assert.equal(s.phase, "over");
+  assert.throws(() => R.concede(s, l.id));
+  const u = fresh();
+  R.concede(u, R.traitorsOf(u)[0].id);
+  assert.equal(u.winner, "loyal");
+  void t;
+});
+
 test("murder: off by flag, not before the first allowed night, loyal victims only, and never below four guests", () => {
   const off = fresh(7, { murders: false });
   off.day = 2; off.phase = "night";

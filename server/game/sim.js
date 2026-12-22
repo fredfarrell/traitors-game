@@ -77,7 +77,7 @@ if (process.argv[1] && process.argv[1].replace(/\\/g, "/").endsWith("server/game
     else if (/^team\d+$/.test(k)) {
       // team8=2 overrides the team size when 8 players remain
       config.teamSizes = { ...(config.teamSizes || DEFAULT_CONFIG.teamSizes), [k.slice(4)]: Number(v) };
-    } else if (k === "murders" || k === "rejectionsWin") config[k] = !/^(0|false|off|no)$/i.test(v);
+    } else if (["murders", "rejectionsWin", "parityWin"].includes(k)) config[k] = !/^(0|false|off|no)$/i.test(v);
     else config[k] = Number(v);
   }
   const st = simulate({ games, loyalBot, traitorBot, config, options, seed });

@@ -39,7 +39,7 @@ export function narrateEvent(e) {
     case "murder": return `At dawn ${e.id} is found dead, murdered in the night by the traitors. ${e.id} was LOYAL.`;
     case "over": {
       const roles = Object.entries(e.roles).map(([id, r]) => `${id} (${r})`).join(", ");
-      return `The game is over. ${e.allBanished ? "Every traitor has been banished. " : ""}${e.winner === "loyal" ? "The loyal win." : "The traitors win."} Roles: ${roles}.`;
+      return `The game is over. ${e.conceded ? `${e.conceded} concedes. ` : e.allBanished ? "Every traitor has been banished. " : e.parity ? "The traitors are as many as the loyal guests left. " : ""}${e.winner === "loyal" ? "The loyal win." : "The traitors win."} Roles: ${roles}.`;
     }
     default: return "";
   }

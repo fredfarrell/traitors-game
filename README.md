@@ -83,7 +83,12 @@ out of a conversation.
   them off until the second night.
 - First to three missions wins. The game also ends, as a loyal win, the
   moment the last traitor is banished (`TRAITORS_GONE_WIN=0` plays on to
-  three missions instead). If you are banished you watch the rest.
+  three missions instead). If you are a traitor, it also ends as a traitor
+  win the moment the traitors are as many as the loyal guests left; a loyal
+  player plays that out, and may not notice the table is lost. The
+  "concede" button (top right, while playing) gives the game to the other
+  side and shows who was who. If you are banished you watch the rest.
+- Missions take three guests until only three are left, then two.
 - The table seats nine (you and eight guests); `TRAITORS_PLAYERS=8` sets
   the old eight-seat table. On the bots, nine seats with murders from the
   first night come out at about 44% loyal wins, eight seats with murders

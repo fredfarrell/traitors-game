@@ -8,7 +8,8 @@
 //   -> roundTable -> banishVote -> night (-> murder) -> next day
 // The game ends on missions (first side to config.missionsToWin) or, with
 // rejectionsWin, when a day's third team proposal in a row is rejected, or,
-// with traitorsGoneWin, when the last traitor is banished.
+// with traitorsGoneWin, when the last traitor is banished, or, with
+// parityWin, when the traitors are as many as the loyal guests left.
 // The murdered are always loyal, so their role is public like the banished.
 
 export const DEFAULT_CONFIG = {
@@ -25,6 +26,7 @@ export const DEFAULT_CONFIG = {
   murderMinGuests: 3,        // ...unless that would leave fewer than this many guests alive
   murderMinLoyal: 2,         // ...or fewer than this many loyal guests (so the limit depends on the traitors left)
   traitorsGoneWin: true,     // banishing the last traitor ends the game as a loyal win (false: play on to three missions)
+  parityWin: false,          // the traitors win once they are as many as the loyal guests left (on when the player is a traitor)
   hardMode: false,           // AI guests get the strategy notes in server/ai/strategy.js
 };
 
@@ -254,6 +256,29 @@ function finishBanish(s, id, record, line) {
     return s;
   }
   s.phase = "night";
+  checkParity(s);
+  return s;
+}
+
+// With parityWin, the traitors win the moment they are as many as the loyal
+// guests left (after a banishment or a murder): from there the table is theirs.
+export function checkParity(s) {
+  if (!s.config.parityWin || s.phase === "over") return false;
+  const living = alive(s);
+  const traitors = living.filter((p) => p.role === "traitor").length;
+  if (!traitors || traitors < living.length - traitors) return false;
+  s.winner = "traitor"; s.phase = "over"; s.parity = true;
+  s.log.push("The traitors are now as many as the loyal guests. The traitors win.");
+  return true;
+}
+
+// The human gives up: the other side wins.
+export function concede(s, id) {
+  if (s.phase === "over") throw new Error("the game is already over");
+  const p = player(s, id);
+  s.winner = p.role === "traitor" ? "loyal" : "traitor";
+  s.phase = "over"; s.conceded = id;
+  s.log.push(`${id} concedes. The ${s.winner === "loyal" ? "loyal win" : "traitors win"}.`);
   return s;
 }
 
@@ -280,6 +305,7 @@ export function murder(s, id) {
   (s.murdered ||= []).push({ day: s.day, id });
   s.log.push(`In the night ${id} is murdered. They were LOYAL.`);
   if (s.leader === out.seat) nextLeader(s);
+  checkParity(s);
   return s;
 }
 

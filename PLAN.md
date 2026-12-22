@@ -501,6 +501,11 @@ win each again:
   team; that left Agnes or Hamish, and Agnes went on day 2. Fergus
   sabotaged his own team of three at 5 guests and was banished; at 3
   guests Isla left Bram off the pair, the mission was clean, Bram went.
+- After game 12 (the user's call): when the player is a traitor, the
+  traitors win as soon as they match the loyal guests left (`parityWin`,
+  checked after a banishment or a murder); a loyal player plays it out,
+  since they may not see it, and has a concede button. Bots: no change in
+  the win rate (it only ends games already lost).
 - Seats' notes: "I know my own card" is now a stock line on both sides
   and carries nothing; a loyal guest on a failed team still has only
   their word.

@@ -16,6 +16,7 @@ function otherEnds(cfg) {
   const ends = [
     cfg.rejectionsWin && `${cfg.maxRejections} rejected proposals in a row, which is a traitor win`,
     cfg.traitorsGoneWin && "the banishment of the last traitor, which is a loyal win",
+    cfg.parityWin && "the traitors becoming as many as the loyal guests left (after a banishment or a murder), which is a traitor win",
   ].filter(Boolean);
   if (!ends.length) return "Nothing else ends the game.";
   return `The only other ${ends.length > 1 ? "ways the game ends are" : "way the game ends is"} ${ends.join(", and ")}.`;
@@ -45,7 +46,7 @@ function murderRule(cfg) {
 const ADVICE = "What follows is advice on how your side tends to win, not rules (the rules are under THE GAME). Weigh it against what you see, and set any of it aside when you judge you know better: the decisions are yours.";
 
 const tacticsLoyal = (cfg) => [
-  `You are LOYAL. You win when three missions succeed${cfg.traitorsGoneWin ? ", or the moment the last traitor is banished" : ""}. You cannot sabotage.`,
+  `You are LOYAL. You win when three missions succeed${cfg.traitorsGoneWin ? ", or the moment the last traitor is banished" : ""}. You cannot sabotage.${cfg.parityWin ? " You lose the moment the traitors are as many as the loyal guests left, so every loyal guest banished or murdered brings that closer." : ""}`,
   ADVICE,
   "The record is usually a better guide than charm: who was on failed missions, who approved them, who voted to keep suspects in.",
   "A guest who was on a failed mission has something to explain.",
@@ -58,7 +59,7 @@ const tacticsLoyal = (cfg) => [
 
 const tacticsTraitor = (fellows, cfg) => [
   `You are a TRAITOR. Your fellow traitors are ${fellows.join(" and ")}; they know you are a traitor too. Everyone else is loyal.`,
-  `You win when three missions fail${cfg.rejectionsWin ? `, or the moment ${cfg.maxRejections} proposals in a row are rejected` : ""}. You lose if three missions succeed${cfg.traitorsGoneWin ? " or every traitor is banished" : ""}. ${cfg.rejectionsWin ? "Failed missions and a deadlocked table are the only things that win" : "Failed missions are the only thing that wins"}; staying alive matters only because it keeps you able to bring them about.`,
+  `You win when three missions fail${cfg.rejectionsWin ? `, or the moment ${cfg.maxRejections} proposals in a row are rejected` : ""}${cfg.parityWin ? ", or the moment the traitors are as many as the loyal guests left" : ""}. You lose if three missions succeed${cfg.traitorsGoneWin ? " or every traitor is banished" : ""}. ${cfg.rejectionsWin ? "Failed missions and a deadlocked table are the only things that win" : "Failed missions are the only thing that wins"}${cfg.parityWin ? " (or numbers at the table)" : ""}; staying alive matters only because it keeps you able to bring them about.`,
   ADVICE,
   "The loyal need just three successes, so every mission you let pass is a third of the game given away, and seats are scarce: once a few guests have walked clean the table sends them again and you may never be picked a second time. So when you are on a team, sabotage is usually right, and playing success to bank trust usually costs more than it earns, because the trust is rarely spent before the game is over. The case for holding back is strongest when the card can only be yours, as on a team of two, and the traitors still have time; that is a judgement for you to make.",
   "Blame is often a price worth paying. A failed mission still counts if you are banished for it that evening, and your fellows play on. Think about where the blame will land so that you have your story ready. Once the loyal have two successes, a failure is worth almost any cost.",

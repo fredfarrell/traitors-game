@@ -61,6 +61,10 @@ export class GameSession {
     const players = config.players ?? R.DEFAULT_CONFIG.players;
     const ids = [name, ...AI_NAMES.slice(0, players - 1)];
     s.state = R.newGame(ids, config, rng);
+    // A traitor player wins as soon as the traitors match the loyal guests left,
+    // rather than grinding out a won game; a loyal player plays it out, and may
+    // not notice the table is lost (they can always concede).
+    if (!allAi && config.parityWin === undefined && R.player(s.state, name).role === "traitor") s.state.config.parityWin = true;
     const traitors = R.traitorsOf(s.state).map((p) => p.id);
     s.ai = {};
     for (const p of s.state.players) {
@@ -415,10 +419,20 @@ export class GameSession {
     const roles = {};
     for (const p of s.players) roles[p.id] = p.role;
     // Ended by banishing the last traitor rather than on missions?
-    const allBanished = s.winner === "loyal" && s.score.loyal < s.config.missionsToWin;
-    this.emit({ type: "over", winner: s.winner, roles, score: { ...s.score }, ...(allBanished ? { allBanished } : {}) });
+    const allBanished = !s.conceded && s.winner === "loyal" && s.score.loyal < s.config.missionsToWin;
+    this.emit({
+      type: "over", winner: s.winner, roles, score: { ...s.score },
+      ...(allBanished ? { allBanished } : {}), ...(s.parity ? { parity: true } : {}), ...(s.conceded ? { conceded: s.conceded } : {}),
+    });
     this.pending = null;
     return true;
+  }
+
+  // The player gives the game up; the other side wins.
+  concede() {
+    R.concede(this.state, this.humanId);
+    this.partial = {};
+    this.checkOver();
   }
 
   endMorning() {
@@ -567,6 +581,7 @@ export class GameSession {
           this.emit({ type: "murder", id: victim, alive: this.aliveIds() });
         }
         this.partial = {};
+        if (this.checkOver()) return; // the murder brought the traitors level with the loyal
         R.endNight(s);
         this.emit({ type: "day", day: s.day, alive: this.aliveIds(), leader: R.leaderOf(s).id, size: R.teamSize(s) });
         // The client goes straight to the castle on the day event, so the

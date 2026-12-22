@@ -28,11 +28,19 @@
       padding: 4px 10px; font-family: monospace; font-size: 12px; cursor: pointer;
     }
     #restart-btn:hover { color: #d96c6c; border-color: #d96c6c; }
+    #concede-btn {
+      position: absolute; top: 38px; right: 10px; display: none;
+      background: #101018; color: #8a90a2;
+      border: 1px solid #32384a; border-radius: 4px;
+      padding: 4px 10px; font-family: monospace; font-size: 12px; cursor: pointer;
+    }
+    #concede-btn:hover { color: #d9b36c; border-color: #d9b36c; }
   </style>
 </head>
 <body>
   <div id="wrap">
     <div id="game"></div>
+    <button id="concede-btn" title="Give up this game: the other side wins">⚑ concede</button>
     <button id="restart-btn" title="Abandon this game and start another">↺ new game</button>
     <div id="chat-input-row">
       <input id="chat-input" type="text" autocomplete="off" maxlength="600">

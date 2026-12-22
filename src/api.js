@@ -67,6 +67,7 @@ export const api = {
   state: () => call("/api/state", null, "GET"),
   newGame: (name, config) => call("/api/new", { name, config }),
   reset: () => call("/api/reset", {}),
+  concede: () => call("/api/concede", {}),
   advance: (since) => call("/api/advance", { since }),
   act: (action) => call("/api/act", action),
   talk: (npcId, message, place) => call("/api/talk", { npcId, message, place }),

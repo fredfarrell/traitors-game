@@ -15,6 +15,15 @@ document.getElementById("restart-btn").addEventListener("click", async () => {
   location.reload();
 });
 
+// Concede: the other side wins and the game-over screen shows the roles.
+const concedeBtn = document.getElementById("concede-btn");
+concedeBtn.addEventListener("click", async () => {
+  if (!window.confirm("Concede this game? The other side wins, and you will see who was who.")) return;
+  concedeBtn.disabled = true;
+  try { await api.concede(); } catch {}
+  location.reload(); // the boot scene finds the game over and shows the result
+});
+
 window.__game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: "game",
@@ -26,6 +35,12 @@ window.__game = new Phaser.Game({
   physics: { default: "arcade" },
   scene: [BootScene, TitleScene, CastleScene, TableScene, GameOverScene, UIScene],
 });
+
+// The concede button shows only while a game is being played.
+setInterval(() => {
+  const playing = ["castle", "table"].some((k) => window.__game.scene.isActive(k));
+  concedeBtn.style.display = playing ? "block" : "none";
+}, 500);
 
 // For scripts/audio-render.mjs: the tracks and effects as WAV files.
 window.__audio = { renderTrack, renderSfx, status: soundStatus };

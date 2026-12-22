@@ -67,7 +67,7 @@ export function runGame({ ids, config, rng, playerFor, options = {}, onLog }) {
           const killer = R.alive(s).find((p) => p.role === "traitor").id;
           R.murder(s, botOf(killer).murder(ctxFor(killer, { candidates })));
         }
-        R.endNight(s);
+        if (s.phase === "night") R.endNight(s); // a murder can end it (parityWin)
         break;
       }
     }
