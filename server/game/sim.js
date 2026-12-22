@@ -17,7 +17,7 @@ export function simulate({ games = 2000, loyalBot = "heuristic", traitorBot = "h
   const ids = NAMES.slice(0, n);
   const st = {
     games, loyalWins: 0, traitorWins: 0, days: [], traitorsCaught: [], loyalBanished: [],
-    endScores: {}, rejectionFails: 0, humanBanished: 0, humanMurdered: 0, murders: [], humanTraitor: 0, allTraitorsCaughtEarly: 0, sample: null,
+    endScores: {}, rejectionFails: 0, humanBanished: 0, humanMurdered: 0, murders: [], humanTraitor: 0, allTraitorsCaughtEarly: 0, firstTeam: {}, sample: null,
   };
   for (let g = 0; g < games; g++) {
     const s = runGame({ ids, config, rng, options, playerFor: (_id, role) => BOTS[role === "traitor" ? traitorBot : loyalBot] });
@@ -34,6 +34,13 @@ export function simulate({ games = 2000, loyalBot = "heuristic", traitorBot = "h
     else if (!s.players[0].alive) st.humanBanished++;
     if (s.players[0].role === "traitor") st.humanTraitor++;
     if (caught === s.config.traitors && s.phase === "over" && s.winner === "loyal") st.allTraitorsCaughtEarly++;
+    // Win rate by how many traitors sat on the first team to go out.
+    const first = s.missions.find((m) => m.result && m.result !== "rejected");
+    if (first) {
+      const k = first.team.filter((id) => s.players.find((p) => p.id === id).role === "traitor").length;
+      const b = (st.firstTeam[k] ||= { games: 0, loyalWins: 0 });
+      b.games++; if (s.winner === "loyal") b.loyalWins++;
+    }
     if (!st.sample) st.sample = s.log;
   }
   return st;
@@ -58,6 +65,9 @@ export function report(st, label) {
   console.log(`human (seat 0) out before the end: banished ${pct(st.humanBanished)}, murdered ${pct(st.humanMurdered)}`);
   const scores = Object.entries(st.endScores).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}:${pct(v)}`).join("  ");
   console.log(`final scores: ${scores}`);
+  const ft = Object.entries(st.firstTeam).sort((a, b) => a[0] - b[0])
+    .map(([k, b]) => `${k} traitor${k === "1" ? "" : "s"}: ${pct(b.games)} of games, loyal win ${(100 * b.loyalWins / b.games).toFixed(1)}%`);
+  console.log(`first team out: ${ft.join("   ")}`);
 }
 
 // ---- CLI ------------------------------------------------------------------

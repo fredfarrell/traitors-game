@@ -66,11 +66,12 @@ function analyse(s, file) {
   const passedOnTraitor = withTraitor.filter((m) => m.result === "success").length;
   const rejected = s.missions.filter((m) => m.rejected).length;
   const day1 = ban.find((b) => b.day === 1);
+  const firstTeamTraitors = run[0] ? run[0].team.filter((id) => role[id] === "traitor").length : null;
   return {
     file, winner: s.winner, how, days: s.day, score: `${s.score.loyal}-${s.score.traitor}`,
     teams3: s.config.teamSizes?.[5] === 3, hard: !!s.config.hardMode,
     day1Fail: run.find((m) => m.day === 1)?.result === "fail",
-    day1Ban: day1 ? day1.role : "-",
+    day1Ban: day1 ? day1.role : "-", firstTeamTraitors,
     firstTraitorDay: firstTraitorBan ? firstTraitorBan.day : null,
     traitorsBanished: ban.filter((b) => b.role === "traitor").length,
     loyalBanished: ban.filter((b) => b.role === "loyal").length,
@@ -96,6 +97,15 @@ games.forEach((g, i) => console.log([pad(i + 1, 3), pad(g.file.slice(9, 25) + (g
   pad(`${g.traitorsLeft}:${g.loyalLeft}`, 8)].join("")));
 console.log("  * teams of three. T-team pass: missions with a traitor on them that still passed / all such missions.");
 console.log("  bus: banishment votes a traitor cast against a fellow traitor.\n");
+
+// By the first team out: how many traitors were on it
+console.log("By traitors on the first team out:");
+for (const k of [...new Set(games.map((g) => g.firstTeamTraitors))].sort()) {
+  const gs = games.filter((g) => g.firstTeamTraitors === k);
+  const lw = gs.filter((g) => g.winner === "loyal").length;
+  console.log(`  ${k} traitor${k === 1 ? "" : "s"}: ${gs.length} games, loyal won ${lw}, traitors won ${gs.length - lw}`);
+}
+console.log();
 
 // Per winner
 const mean = (xs) => xs.length ? (xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(1) : "-";
