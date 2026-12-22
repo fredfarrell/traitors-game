@@ -20,7 +20,9 @@ test("team size follows the table and shrinks with banishments", () => {
   const s = fresh();
   assert.equal(R.teamSize(s), 3);
   s.players[1].alive = false; s.players[2].alive = false;
-  assert.equal(R.teamSize(s), 2);
+  assert.equal(R.teamSize(s), 3); // three while four or more remain
+  for (const i of [3, 4, 5]) s.players[i].alive = false;
+  assert.equal(R.teamSize(s), 2); // two at three guests: three would be everyone
 });
 
 test("an approved mission with one sabotage fails and scores for traitors", () => {

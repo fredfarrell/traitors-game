@@ -404,6 +404,8 @@ README), nine seats, murders from night 1. No fallbacks in any game.
 | 9    | Sonnet, hard | traitors 1-3 | 0 of 3    | 574 s | 164       |
 | 10   | Sonnet, hard | loyal 2-2  | 3 of 3            | 577 s | 148       |
 | 11   | Sonnet, hard | traitors 1-3 | 0 of 3          | 585 s | 156       |
+| 12   | Sonnet, hard, teams of 3 | traitors 2-3 | 2 of 3 | 586 s | 152   |
+| 13   | Sonnet, hard, teams of 3 | loyal 2-2 | 3 of 3     | 611 s | 148   |
 
 Game 5 was Fred's own game, against the API guests. Games 6 and 7 used the
 murder floor of two loyal guests (`murderMinLoyal`). Game 7 is the first
@@ -481,6 +483,27 @@ advice-framed prompts above): one win each again.
   together wins) and "prefer one traitor per team" leaves a lone last
   traitor no way through a team of two. Small asks: say why there is no
   murder tonight (the loyal floor), and say how a tie at three is settled.
+
+Teams of three down to four guests (2026-12-22, the user's idea: the team
+of two made a sabotage the traitor's own and cost them their last
+traitor in games 9 and 10). Two remains only at three guests, where three
+would be the whole table. Bots: loyal 37% -> 28% (all-three everywhere
+gave 16%, with the last day an automatic failure). Games 12 and 13, one
+win each again:
+- Game 12, traitors 2-3: Dougal and Fergus caught by day 2, then Isla, the
+  last traitor, played success on a team of three at 5 guests and lived;
+  the table banished loyal Cora. At 3 guests Isla sabotaged a pair with
+  Bram and was believed over him. At two guests (Isla, Hamish) she
+  rejected Hamish's solo team and he approved hers. One traitor against
+  one loyal guest cannot lose: a 1-1 vote rejects, and rejections run out
+  in the traitors' favour.
+- Game 13, loyal 2-2: Dougal (loyal) banished for leading the failed day 1
+  team; that left Agnes or Hamish, and Agnes went on day 2. Fergus
+  sabotaged his own team of three at 5 guests and was banished; at 3
+  guests Isla left Bram off the pair, the mission was clean, Bram went.
+- Seats' notes: "I know my own card" is now a stock line on both sides
+  and carries nothing; a loyal guest on a failed team still has only
+  their word.
 
 (Game 1 stopped early when the Fable seats ran out of usage.) Loyal won
 all three, against 44% on the bots. Findings from the seats' reports:

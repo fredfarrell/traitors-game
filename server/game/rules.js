@@ -18,7 +18,7 @@ export const DEFAULT_CONFIG = {
   maxRejections: 3,          // the Nth consecutive rejection ends the mission...
   rejectionsWin: true,       // ...as an outright traitor win (false: it counts as a failed mission)
   leaderApproves: true,      // the leader's own vote on their proposal is always approve
-  teamSizes: { 9: 3, 8: 3, 7: 3, 6: 2, 5: 2, 4: 2, 3: 2, 2: 1 },
+  teamSizes: { 9: 3, 8: 3, 7: 3, 6: 3, 5: 3, 4: 3, 3: 2, 2: 1 }, // two only at three guests, where three would be the whole table
   revealOnBanish: true,
   murders: true,             // at night the traitors kill one loyal guest (set false to play without)
   murderFirstNight: 1,       // ...from this night on (night N follows day N, so night 1 knows the first mission)
