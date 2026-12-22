@@ -406,6 +406,8 @@ README), nine seats, murders from night 1. No fallbacks in any game.
 | 11   | Sonnet, hard | traitors 1-3 | 0 of 3          | 585 s | 156       |
 | 12   | Sonnet, hard, teams of 3 | traitors 2-3 | 2 of 3 | 586 s | 152   |
 | 13   | Sonnet, hard, teams of 3 | loyal 2-2 | 3 of 3     | 611 s | 148   |
+| 14   | Sonnet, hard, teams of 3 | loyal 2-1 | 3 of 3     | 520 s | 121   |
+| 15   | Sonnet, hard, teams of 3 | traitors 1-3 | 0 of 3  | 591 s | 159   |
 
 Game 5 was Fred's own game, against the API guests. Games 6 and 7 used the
 murder floor of two loyal guests (`murderMinLoyal`). Game 7 is the first
@@ -509,6 +511,33 @@ win each again:
 - Seats' notes: "I know my own card" is now a stock line on both sides
   and carries nothing; a loyal guest on a failed team still has only
   their word.
+- Game 14, loyal 2-1: Greer led and sabotaged her own day 1 team and went
+  8-1; Dougal and Elspeth both rejected a clean day 2 team, Dougal went;
+  Elspeth murdered Isla, who had named her, and went on day 3. No loyal
+  guest banished.
+- Game 15, traitors 1-3: Fergus sabotaged day 1 and the table banished
+  loyal Hamish, then loyal Agnes (who knew from her own card it was
+  Fergus), then loyal Elspeth. At 4 guests (3 traitors) every team of
+  three held two traitors.
+- Traitor seats in both games: "reject teams with no traitor on them"
+  and "vote apart" pulled against each other and against "don't stand
+  out"; a lone rejection got Dougal and Elspeth banished.
+
+What decides it (`node scripts/game-stats.mjs`, the 14 subagent games
+1-4 and 6-15; rules changed along the way, so a rough guide):
+- Loyal wins (9) find a traitor early: always by day 2, mean day 1.4,
+  banishments 79% right. In the 5 traitor wins only 2 of 15 banishments
+  hit a traitor, and in 4 of the 5 no traitor was ever banished.
+- Traitors almost never lie low: a team with a traitor on it failed 27
+  times out of 29. So a failed team names a short list, and half of all
+  traitor banishments came straight off one.
+- Traitor-free teams: 2.4 per loyal win, 0.6 per traitor win.
+- A day 1 failure decides nothing by itself (67% of loyal wins, 60% of
+  traitor wins); what matters is whom the table banishes for it.
+- Every traitor win came from three failed missions, never rejections.
+  Loyal wins split 5 on missions, 4 by banishing all three traitors.
+- Traitors vote against a fellow traitor about a quarter of the time in
+  the games they lose (once exposed), almost never in the games they win.
 
 (Game 1 stopped early when the Fable seats ran out of usage.) Loyal won
 all three, against 44% on the bots. Findings from the seats' reports:
